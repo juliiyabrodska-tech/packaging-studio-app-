@@ -3,11 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PackCraft Studio</title>
+    <title>PackCraft Studio — Packaging & CAD Configurator</title>
+    <meta name="description" content="Modern packaging management and CAD configuration workspace for beverage multi-pack dielines, 3D visualization, artwork preflight, BOM cost estimation, and production exports." />
+    <meta property="og:title" content="PackCraft Studio — Packaging & CAD Configurator" />
+    <meta property="og:description" content="Modern packaging management and CAD configuration workspace for beverage multi-pack dielines, 3D visualization, artwork preflight, BOM cost estimation, and production exports." />
+    <script>
+      try {
+        if (localStorage.getItem('packcraft_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body>
+  <body class="bg-[#E4DED3] text-[#1E3340] dark:bg-[#151A1D] dark:text-[#E2DED6]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
