@@ -43,6 +43,7 @@ import {
   INITIAL_SPECS,
   LAYOUT_CONFIG,
   PackLayout,
+  PACKAGING_TYPE_LABELS,
   PackagingSpecs,
   PackagingType,
   SavedProjectSummary,
@@ -66,6 +67,7 @@ import {
 } from './utils/exporters';
 import {
   CURRENCY_RATES,
+  FX_RATES_AS_OF,
   buildPresetComparison,
   calculateCostBreakdown,
   formatCurrency,
@@ -175,6 +177,19 @@ const NOTES_MIGRATION_MAP: Record<string, string> = {
     'Lightweight promo sleeve wrap for store introductions.',
 };
 
+/**
+ * Carton dimensions in centimetres. A zero or negative value mirrors the dieline
+ * and produces a negative blank width, so the entry is clamped to a printable range
+ * instead of being written to the specs as typed.
+ */
+const MIN_DIMENSION_CM = 1;
+const MAX_DIMENSION_CM = 200;
+
+function clampDimension(value: number, fallback = MIN_DIMENSION_CM): number {
+  if (!Number.isFinite(value)) return fallback;
+  return roundNum(Math.min(MAX_DIMENSION_CM, Math.max(MIN_DIMENSION_CM, value)), 2);
+}
+
 function migrateLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
   const merged: PackagingSpecs = {
     ...INITIAL_SPECS,
@@ -214,10 +229,21 @@ function migrateLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
           v.colorHex ||
           DEFAULT_VARIANTS[idx]?.colorHex ||
           '#3C6E78';
+        const fallback = DEFAULT_VARIANTS[idx] ?? DEFAULT_VARIANTS[0];
+        // Projects saved by earlier versions carry no volume or SKU. Spreading an
+        // incomplete variant left those undefined, which the assignment panel then
+        // rendered as "0.00 L" while the header still totalled the default volume.
         return {
           ...v,
+          id: v.id || `var-${idx + 1}`,
           colorHex: normalizedHex,
           name: cleanFlavor(v.name, DEFAULT_VARIANTS[idx]?.name ?? ''),
+          volumeLiters:
+            typeof v.volumeLiters === 'number' && Number.isFinite(v.volumeLiters) && v.volumeLiters > 0
+              ? v.volumeLiters
+              : fallback.volumeLiters,
+          sku: (v.sku || '').trim() || `SKU-${String(idx + 1).padStart(2, '0')}`,
+          artwork: v.artwork ?? null,
         };
       })
     : DEFAULT_VARIANTS.map((v, idx) => {
@@ -257,9 +283,9 @@ function migrateLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
     ...merged,
     canDiameter: roundNum(merged.canDiameter, 2),
     canHeight: roundNum(merged.canHeight, 2),
-    cartonLength: roundNum(merged.cartonLength, 2),
-    cartonWidth: roundNum(merged.cartonWidth, 2),
-    cartonHeight: roundNum(merged.cartonHeight, 2),
+    cartonLength: clampDimension(merged.cartonLength, INITIAL_SPECS.cartonLength),
+    cartonWidth: clampDimension(merged.cartonWidth, INITIAL_SPECS.cartonWidth),
+    cartonHeight: clampDimension(merged.cartonHeight, INITIAL_SPECS.cartonHeight),
     thicknessMm: roundNum(thicknessNum, 2),
     variants,
     approvals,
@@ -1354,12 +1380,16 @@ export default function App() {
                 id="input-carton-length"
                 type="number"
                 step="0.1"
+                min="1"
+                max="200"
                 disabled={!isOverrideEnabled}
                 value={roundNum(specs.cartonLength, 2)}
                 onChange={(e) =>
                   applySpecsUpdate((p) => ({
                     ...p,
-                    cartonLength: roundNum(parseFloat(e.target.value) || 1, 2),
+                    // A negative or zero dimension produces a mirrored dieline and a
+                    // negative blank width, so clamp rather than trust the raw input.
+                    cartonLength: clampDimension(parseFloat(e.target.value)),
                   }))
                 }
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
@@ -1378,12 +1408,16 @@ export default function App() {
                 id="input-carton-width"
                 type="number"
                 step="0.1"
+                min="1"
+                max="200"
                 disabled={!isOverrideEnabled}
                 value={roundNum(specs.cartonWidth, 2)}
                 onChange={(e) =>
                   applySpecsUpdate((p) => ({
                     ...p,
-                    cartonWidth: roundNum(parseFloat(e.target.value) || 1, 2),
+                    // A negative or zero dimension produces a mirrored dieline and a
+                    // negative blank width, so clamp rather than trust the raw input.
+                    cartonWidth: clampDimension(parseFloat(e.target.value)),
                   }))
                 }
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
@@ -1402,12 +1436,16 @@ export default function App() {
                 id="input-carton-height"
                 type="number"
                 step="0.1"
+                min="1"
+                max="200"
                 disabled={!isOverrideEnabled}
                 value={roundNum(specs.cartonHeight, 2)}
                 onChange={(e) =>
                   applySpecsUpdate((p) => ({
                     ...p,
-                    cartonHeight: roundNum(parseFloat(e.target.value) || 1, 2),
+                    // A negative or zero dimension produces a mirrored dieline and a
+                    // negative blank width, so clamp rather than trust the raw input.
+                    cartonHeight: clampDimension(parseFloat(e.target.value)),
                   }))
                 }
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
@@ -1778,6 +1816,11 @@ export default function App() {
                     </option>
                   ))}
                 </select>
+                {specs.costSettings.currency !== 'USD' && (
+                  <p className="text-[10px] text-[#5D6E76] dark:text-[#9AA4A9] mt-1 leading-snug">
+                    Static rate as of {FX_RATES_AS_OF} · confirm before quoting
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1825,6 +1868,14 @@ export default function App() {
                   }
                   className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
                 />
+                {specs.costSettings.currency !== 'USD' && (
+                  <p className="text-[10px] text-[#5D6E76] dark:text-[#9AA4A9] mt-1 leading-snug tabular-nums">
+                    Entered in USD · ≈ {CURRENCY_RATES[specs.costSettings.currency].symbol}
+                    {formatNum(
+                      specs.costSettings.shippingCost * CURRENCY_RATES[specs.costSettings.currency].rateFromUsd,
+                    )}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -2020,8 +2071,9 @@ export default function App() {
             </div>
             <div className="grid grid-cols-2 gap-y-2 text-[#5D6E76] dark:text-[#9AA4A9]">
               <span>Structure & Grid:</span>
-              <span className="font-mono text-[#1E3340] dark:text-[#E2DED6] text-right">
-                {specs.packagingType} · {specs.packLayout}
+              <span className="text-[#1E3340] dark:text-[#E2DED6] text-right">
+                {PACKAGING_TYPE_LABELS[specs.packagingType] ?? specs.packagingType} ·{' '}
+                {LAYOUT_CONFIG[specs.packLayout]?.label ?? specs.packLayout}
               </span>
               <span>Dimensions (L×W×H):</span>
               <span className="font-mono tabular-nums text-[#4E7083] dark:text-[#89ACBF] text-right">
@@ -2234,7 +2286,32 @@ export default function App() {
         </div>
 
         {/* Export Readiness Notice */}
-        {!allApprovalsRecorded ? (
+        {!isGeometryValid ? (
+          <div className="bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border border-[#B94A3B]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
+            <Lock className="w-4 h-4 text-[#8F372B] dark:text-[#E5A79C] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-[#8F372B] dark:text-[#E2DED6]">
+                All Exports Locked · {errorWarnings.length} critical geometry{' '}
+                {errorWarnings.length === 1 ? 'error' : 'errors'}
+              </div>
+              <p className="text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
+                Dielines, CAD files and the bill of materials would carry invalid dimensions, so every export stays
+                disabled until the geometry resolves:{' '}
+                <span className="text-[#1E3340] dark:text-[#E2DED6] font-medium">
+                  {errorWarnings.map((w) => w.title).join(' · ')}
+                </span>
+                .
+              </p>
+              <button
+                type="button"
+                onClick={() => goToStep('structure')}
+                className="text-[#0E5B66] dark:text-[#4EA3AD] hover:underline font-medium cursor-pointer bg-transparent border-0 pt-0.5"
+              >
+                Fix structure dimensions →
+              </button>
+            </div>
+          </div>
+        ) : !allApprovalsRecorded ? (
           <div className="bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border border-[#B94A3B]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
             <Lock className="w-4 h-4 text-[#8F372B] dark:text-[#E5A79C] shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -2309,10 +2386,10 @@ export default function App() {
         <button
           id="btn-export-pdf"
           type="button"
-          disabled={!allApprovalsRecorded}
+          disabled={!allApprovalsRecorded || !isGeometryValid}
           onClick={handleExportPDF}
           className={`w-full py-2.5 px-4 rounded-sm text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-            allApprovalsRecorded
+            allApprovalsRecorded && isGeometryValid
               ? 'bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-[#FAF8F4] cursor-pointer'
               : 'bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] opacity-85 cursor-not-allowed'
           }`}
@@ -2327,9 +2404,9 @@ export default function App() {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            disabled={isZipExporting}
+            disabled={isZipExporting || !isGeometryValid}
             onClick={handleZipBundle}
-            className="col-span-2 py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="col-span-2 py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <Archive className="w-4 h-4 text-[#0E5B66] dark:text-[#4EA3AD]" />
             <span>{isZipExporting ? 'Packaging ZIP Bundle...' : 'Export All Files (.zip Bundle)'}</span>
@@ -2338,8 +2415,9 @@ export default function App() {
           <button
             id="btn-export-svg"
             type="button"
+            disabled={!isGeometryValid}
             onClick={handleExportSVG}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
             <span>SVG Dieline</span>
@@ -2348,8 +2426,9 @@ export default function App() {
           <button
             id="btn-export-dxf"
             type="button"
+            disabled={!isGeometryValid}
             onClick={handleExportDXF}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <FileCode className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF]" />
             <span>DXF CAD</span>
@@ -2358,8 +2437,9 @@ export default function App() {
           <button
             id="btn-export-csv"
             type="button"
+            disabled={!isGeometryValid}
             onClick={handleExportCSV}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <Table className="w-3.5 h-3.5 text-[#2E6F5B]" />
             <span>BOM CSV</span>
@@ -2367,8 +2447,9 @@ export default function App() {
 
           <button
             type="button"
+            disabled={!isGeometryValid}
             onClick={() => handleExportPreviewImage('png')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <FileImage className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
             <span>PNG Preview</span>
@@ -2376,8 +2457,9 @@ export default function App() {
 
           <button
             type="button"
+            disabled={!isGeometryValid}
             onClick={() => handleExportPreviewImage('jpeg')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
           >
             <FileImage className="w-3.5 h-3.5 text-[#5D6E76] dark:text-[#9AA4A9]" />
             <span>JPG Preview</span>
@@ -3058,6 +3140,16 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                if (!isGeometryValid) {
+                  goToStep('structure');
+                  showToast(
+                    `Resolve ${errorWarnings.length} critical geometry ${
+                      errorWarnings.length === 1 ? 'error' : 'errors'
+                    } before exporting.`,
+                    'error',
+                  );
+                  return;
+                }
                 if (!allApprovalsRecorded) {
                   goToStep('export');
                   showToast('Record all 3 local sign-offs in Export to unlock PDF.', 'error');
@@ -3066,26 +3158,38 @@ export default function App() {
                 handleExportPDF();
               }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                allApprovalsRecorded
+                allApprovalsRecorded && isGeometryValid
                   ? 'bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-[#FAF8F4]'
                   : 'bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] hover:border-[#0E5B66]'
               }`}
               title={
-                allApprovalsRecorded
+                !isGeometryValid
+                  ? `Blocked by ${errorWarnings.length} critical geometry ${
+                      errorWarnings.length === 1 ? 'error' : 'errors'
+                    } in step 02`
+                  : allApprovalsRecorded
                   ? isProductionReady
                     ? 'Download Production 2-page PDF'
                     : 'Download Draft 2-page PDF'
                   : 'Requires 3/3 local approvals recorded in step 07'
               }
             >
-              {allApprovalsRecorded ? <FileDown className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span>{allApprovalsRecorded && !isProductionReady ? 'Draft PDF' : 'PDF Spec'}</span>
+              {allApprovalsRecorded && isGeometryValid ? (
+                <FileDown className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {allApprovalsRecorded && isGeometryValid && !isProductionReady ? 'Draft PDF' : 'PDF Spec'}
+              </span>
             </button>
 
             <button
               type="button"
+              disabled={!isGeometryValid}
               onClick={handleExportSVG}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              title={!isGeometryValid ? 'Blocked by critical geometry errors in step 02' : undefined}
+              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
             >
               <Download className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
               <span>SVG</span>
@@ -3093,8 +3197,10 @@ export default function App() {
 
             <button
               type="button"
+              disabled={!isGeometryValid}
               onClick={handleExportDXF}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              title={!isGeometryValid ? 'Blocked by critical geometry errors in step 02' : undefined}
+              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
             >
               <FileCode className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF]" />
               <span>DXF</span>
@@ -3102,8 +3208,10 @@ export default function App() {
 
             <button
               type="button"
+              disabled={!isGeometryValid}
               onClick={handleExportCSV}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              title={!isGeometryValid ? 'Blocked by critical geometry errors in step 02' : undefined}
+              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
             >
               <Table className="w-3.5 h-3.5 text-[#2E6F5B] dark:text-[#6EB59E]" />
               <span>CSV</span>
@@ -3111,9 +3219,10 @@ export default function App() {
 
             <button
               type="button"
-              disabled={isZipExporting}
+              disabled={isZipExporting || !isGeometryValid}
               onClick={handleZipBundle}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              title={!isGeometryValid ? 'Blocked by critical geometry errors in step 02' : undefined}
+              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#B6C4C5] dark:disabled:hover:border-[#334045] transition-colors"
             >
               <Archive className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
               <span>{isZipExporting ? 'ZIP…' : 'ZIP'}</span>

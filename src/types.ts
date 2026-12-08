@@ -160,6 +160,12 @@ export const LAYOUT_CONFIG: Record<PackLayout, { cols: number; rows: number; cou
   '3x3': { cols: 3, rows: 3, count: 9, label: '3×3 (9 Cans)' },
 };
 
+export const PACKAGING_TYPE_LABELS: Record<PackagingType, string> = {
+  closed_box_2x2: 'Closed Show-Box Carton',
+  basket_handle: 'Basket Carrier (Open Handle)',
+  sleeve_pack: 'Tension Sleeve Wrap',
+};
+
 export const DEFAULT_VARIANTS: CanVariant[] = [
   { id: 'var-1', name: 'Cherry Berry Classic', colorHex: '#9E4756', volumeLiters: 0.5, sku: 'SKU-01', artwork: null },
   { id: 'var-2', name: 'Mad Lime-Mint', colorHex: '#3F7D6A', volumeLiters: 0.5, sku: 'SKU-02', artwork: null },
