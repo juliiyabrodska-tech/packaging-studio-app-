@@ -12,7 +12,16 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Deferred cleanup runs outside the caller's try/catch, so guard it here:
+  // an uncaught throw would surface as an error even though the download
+  // itself already succeeded.
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // the object URL is released with the document anyway
+    }
+  }, 1000);
 }
 
 export function buildDielineSVGString(specs: PackagingSpecs): string {
