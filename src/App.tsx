@@ -28,6 +28,10 @@ import { PackagingDielineSVG } from './components/PackagingDielineSVG';
 import { CansAssortmentPreview } from './components/CansAssortmentPreview';
 import { generateSpecsPDFChecklist, exportSpecsToCSV, generateApprovalFormPDF } from './utils/pdfGenerator';
 
+// Public contact channel used when no inquiry email is configured locally.
+// Keeps a personal mailbox out of the published bundle.
+const CONTACT_PROFILE_URL = 'https://www.linkedin.com/in/juliiyabrodska';
+
 export default function App() {
   // Helper to migrate legacy Ukrainian state cached in user's localStorage to English
   const migrateUkrainianToEnglish = (data: PackagingSpecs): PackagingSpecs => {
@@ -115,7 +119,7 @@ export default function App() {
 
   // Business and custom orders customization state
   const [contactEmail, setContactEmail] = useState(() => {
-    return localStorage.getItem('packcraft_contact_email') || 'juliiyabrodska@gmail.com';
+    return localStorage.getItem('packcraft_contact_email') || '';
   });
   const [socialLink, setSocialLink] = useState(() => {
     const stored = localStorage.getItem('packcraft_social_link');
@@ -128,7 +132,7 @@ export default function App() {
         localStorage.removeItem('packcraft_social_link');
       }
     }
-    return 'https://www.linkedin.com/in/juliiyabrodska';
+    return CONTACT_PROFILE_URL;
   });
   const [showContactConfig, setShowContactConfig] = useState(false);
   const [showApprovalModal, setShowApprovalModal] = useState(false);
@@ -1217,7 +1221,7 @@ export default function App() {
                       />
                     </div>
                     <p className="text-[8px] text-zinc-500 font-mono leading-tight">
-                      Changes are saved locally. Links will direct visitors to your official contact channels.
+                      Changes are saved locally. Leave the email empty to send visitors to your public profile instead.
                     </p>
                   </div>
                 )}
@@ -1228,7 +1232,10 @@ export default function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <a
-                    href={`mailto:${contactEmail || 'juliiyabrodska@gmail.com'}?subject=${encodeURIComponent('Business Process Automation & AI Consultation Inquiry')}&body=${encodeURIComponent('Hello Yuliia! I am interested in business process automation using Lean methodologies and integrating modern AI tools (n8n, Make, VAPI). Our requirements: ')}`}
+                    href={contactEmail
+                      ? `mailto:${contactEmail}?subject=${encodeURIComponent('Business Process Automation & AI Consultation Inquiry')}&body=${encodeURIComponent('Hello Yuliia! I am interested in business process automation using Lean methodologies and integrating modern AI tools (n8n, Make, VAPI). Our requirements: ')}`
+                      : CONTACT_PROFILE_URL}
+                    {...(contactEmail ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
                     className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[10px] font-mono py-2.5 px-2 rounded flex items-center justify-center space-x-1.5 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] shadow-lg shadow-indigo-600/10"
                     id="btn-order-custom-model"
                   >
@@ -1237,7 +1244,7 @@ export default function App() {
                   </a>
 
                   <a
-                    href={socialLink || 'https://www.linkedin.com/in/juliiyabrodska'}
+                    href={socialLink || CONTACT_PROFILE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-bold text-[10px] font-mono py-2.5 px-2 rounded flex items-center justify-center space-x-1.5 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
