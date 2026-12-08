@@ -32,6 +32,33 @@ import { generateSpecsPDFChecklist, exportSpecsToCSV, generateApprovalFormPDF } 
 // Keeps a personal mailbox out of the published bundle.
 const CONTACT_PROFILE_URL = 'https://www.linkedin.com/in/juliiyabrodska';
 
+// localStorage throws when storage is blocked (private mode, disabled site data).
+// These reads run inside useState initializers, so an unguarded throw would stop
+// the whole app from rendering; fall back to in-memory state instead.
+const safeStorage = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn(`Could not persist "${key}" (storage unavailable or full).`, e);
+    }
+  },
+  remove(key: string): void {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // nothing to clean up when storage is unavailable
+    }
+  },
+};
+
 export default function App() {
   // Helper to migrate legacy Ukrainian state cached in user's localStorage to English
   const migrateUkrainianToEnglish = (data: PackagingSpecs): PackagingSpecs => {
@@ -89,7 +116,7 @@ export default function App() {
   // 1. Initialize specifications state with auto-save to localStorage
   const [specs, setSpecs] = useState<PackagingSpecs>(() => {
     try {
-      const saved = localStorage.getItem('my_packaging_better_specs');
+      const saved = safeStorage.get('my_packaging_better_specs');
       if (saved) {
         const parsed = JSON.parse(saved);
         // Fallback for any missing properties in updated revisions
@@ -119,17 +146,17 @@ export default function App() {
 
   // Business and custom orders customization state
   const [contactEmail, setContactEmail] = useState(() => {
-    return localStorage.getItem('packcraft_contact_email') || '';
+    return safeStorage.get('packcraft_contact_email') || '';
   });
   const [socialLink, setSocialLink] = useState(() => {
-    const stored = localStorage.getItem('packcraft_social_link');
+    const stored = safeStorage.get('packcraft_social_link');
     // Validate that stored value is a valid URL; fallback to default if not
     if (stored) {
       try {
         new URL(stored);
         return stored;
       } catch {
-        localStorage.removeItem('packcraft_social_link');
+        safeStorage.remove('packcraft_social_link');
       }
     }
     return CONTACT_PROFILE_URL;
@@ -138,11 +165,11 @@ export default function App() {
   const [showApprovalModal, setShowApprovalModal] = useState(false);
 
   // White-label branding state (persisted separately from the design specs)
-  const [brandName, setBrandName] = useState(() => localStorage.getItem('packcraft_brand_name') || 'PackCraft 3D Studio');
-  const [brandInitials, setBrandInitials] = useState(() => localStorage.getItem('packcraft_brand_initials') || 'KR');
-  const [brandTagline, setBrandTagline] = useState(() => localStorage.getItem('packcraft_brand_tagline') || '');
-  const [brandAccent, setBrandAccent] = useState(() => localStorage.getItem('packcraft_brand_accent') || '#E61C24');
-  const [hideSupport, setHideSupport] = useState(() => localStorage.getItem('packcraft_hide_support') === '1');
+  const [brandName, setBrandName] = useState(() => safeStorage.get('packcraft_brand_name') || 'PackCraft 3D Studio');
+  const [brandInitials, setBrandInitials] = useState(() => safeStorage.get('packcraft_brand_initials') || 'KR');
+  const [brandTagline, setBrandTagline] = useState(() => safeStorage.get('packcraft_brand_tagline') || '');
+  const [brandAccent, setBrandAccent] = useState(() => safeStorage.get('packcraft_brand_accent') || '#E61C24');
+  const [hideSupport, setHideSupport] = useState(() => safeStorage.get('packcraft_hide_support') === '1');
   const [showBrandConfig, setShowBrandConfig] = useState(false);
 
   // Status message for auto-saves
@@ -170,7 +197,7 @@ export default function App() {
 
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem('my_packaging_better_specs', JSON.stringify(specs));
+        safeStorage.set('my_packaging_better_specs', JSON.stringify(specs));
       } catch (e) {
         // e.g. QuotaExceededError when a large artwork data URL is attached
         console.warn('Could not persist specs to localStorage (quota?).', e);
@@ -265,7 +292,7 @@ export default function App() {
   // Reset helper
   const handleReset = () => {
     if (window.confirm("Are you sure you want to reset specifications to standard 0.5L factory settings?")) {
-      localStorage.removeItem('my_packaging_better_specs');
+      safeStorage.remove('my_packaging_better_specs');
       setSpecs(INITIAL_SPECS);
       setIsOverrideEnabled(false);
     }
@@ -1135,20 +1162,20 @@ export default function App() {
                       <div className="col-span-2">
                         <label className="text-[9px] text-zinc-400 font-mono uppercase block mb-1">Brand Name:</label>
                         <input type="text" value={brandName}
-                          onChange={(e) => { setBrandName(e.target.value); localStorage.setItem('packcraft_brand_name', e.target.value); }}
+                          onChange={(e) => { setBrandName(e.target.value); safeStorage.set('packcraft_brand_name', e.target.value); }}
                           className="w-full bg-zinc-950 border border-zinc-800 text-white font-mono text-xs rounded p-1.5 focus:border-white/40 focus:outline-none" />
                       </div>
                       <div>
                         <label className="text-[9px] text-zinc-400 font-mono uppercase block mb-1">Logo:</label>
                         <input type="text" maxLength={3} value={brandInitials}
-                          onChange={(e) => { const v = e.target.value.toUpperCase(); setBrandInitials(v); localStorage.setItem('packcraft_brand_initials', v); }}
+                          onChange={(e) => { const v = e.target.value.toUpperCase(); setBrandInitials(v); safeStorage.set('packcraft_brand_initials', v); }}
                           className="w-full bg-zinc-950 border border-zinc-800 text-white font-mono text-xs rounded p-1.5 focus:border-white/40 focus:outline-none" />
                       </div>
                     </div>
                     <div>
                       <label className="text-[9px] text-zinc-400 font-mono uppercase block mb-1">Tagline (blank = industry default):</label>
                       <input type="text" value={brandTagline}
-                        onChange={(e) => { setBrandTagline(e.target.value); localStorage.setItem('packcraft_brand_tagline', e.target.value); }}
+                        onChange={(e) => { setBrandTagline(e.target.value); safeStorage.set('packcraft_brand_tagline', e.target.value); }}
                         placeholder={industry.tagline}
                         className="w-full bg-zinc-950 border border-zinc-800 text-white font-mono text-xs rounded p-1.5 focus:border-white/40 focus:outline-none" />
                     </div>
@@ -1156,12 +1183,12 @@ export default function App() {
                       <label className="text-[9px] text-zinc-400 font-mono uppercase flex items-center gap-2">
                         <span>Accent color:</span>
                         <input type="color" value={brandAccent}
-                          onChange={(e) => { setBrandAccent(e.target.value); localStorage.setItem('packcraft_brand_accent', e.target.value); }}
+                          onChange={(e) => { setBrandAccent(e.target.value); safeStorage.set('packcraft_brand_accent', e.target.value); }}
                           className="w-8 h-6 bg-transparent border border-zinc-700 rounded cursor-pointer" />
                       </label>
                       <label className="text-[9px] text-zinc-300 font-mono flex items-center gap-1.5 cursor-pointer select-none">
                         <input type="checkbox" checked={hideSupport}
-                          onChange={(e) => { setHideSupport(e.target.checked); localStorage.setItem('packcraft_hide_support', e.target.checked ? '1' : '0'); }}
+                          onChange={(e) => { setHideSupport(e.target.checked); safeStorage.set('packcraft_hide_support', e.target.checked ? '1' : '0'); }}
                           className="accent-white" />
                         <span>Hide support &amp; business blocks</span>
                       </label>
@@ -1197,7 +1224,7 @@ export default function App() {
                         onChange={(e) => {
                           const val = e.target.value;
                           setContactEmail(val);
-                          localStorage.setItem('packcraft_contact_email', val);
+                          safeStorage.set('packcraft_contact_email', val);
                         }}
                         placeholder="your-email@gmail.com"
                         className="w-full bg-zinc-950 border border-zinc-800 text-white font-mono text-xs rounded p-1.5 focus:border-indigo-500 focus:outline-none"
@@ -1213,7 +1240,7 @@ export default function App() {
                           setSocialLink(val);
                           // Only save if it's a valid URL or empty (empty resets to default)
                           if (val === '' || (val.startsWith('http://') || val.startsWith('https://'))) {
-                            localStorage.setItem('packcraft_social_link', val);
+                            safeStorage.set('packcraft_social_link', val);
                           }
                         }}
                         placeholder="https://www.linkedin.com/..."
