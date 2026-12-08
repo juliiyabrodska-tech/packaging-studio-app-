@@ -352,6 +352,38 @@ function getPresetConfig(preset: PresetKey): {
   };
 }
 
+// Public contact channel used when no inquiry address is configured locally.
+// Keeps a personal mailbox out of the published bundle.
+const CONTACT_PROFILE_URL = 'https://www.linkedin.com/in/juliiyabrodska';
+
+// localStorage throws when the browser blocks site data (private mode, blocked
+// cookies, full quota). Some of these reads run inside useState initializers,
+// where an unguarded throw would stop the whole app from rendering; fall back
+// to in-memory state instead.
+const safeStorage = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn(`Could not persist "${key}" (storage unavailable or full).`, e);
+    }
+  },
+  remove(key: string): void {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // nothing to clean up when storage is unavailable
+    }
+  },
+};
+
 export default function App() {
   const [specs, setSpecs] = useState<PackagingSpecs>(() => {
     try {
@@ -420,13 +452,13 @@ export default function App() {
   const jsonImportRef = useRef<HTMLInputElement>(null);
 
   const [bmcUsername, setBmcUsername] = useState(
-    () => localStorage.getItem('packcraft_bmc_user') || 'https://send.monobank.ua/jar/9ZkTL7u4xR'
+    () => safeStorage.get('packcraft_bmc_user') || 'https://send.monobank.ua/jar/9ZkTL7u4xR'
   );
   const [contactEmail, setContactEmail] = useState(
-    () => localStorage.getItem('packcraft_contact_email') || 'juliiyabrodska@gmail.com'
+    () => safeStorage.get('packcraft_contact_email') || ''
   );
   const [socialLink, setSocialLink] = useState(
-    () => localStorage.getItem('packcraft_social_link') || 'https://www.linkedin.com/in/juliiyabrodska'
+    () => safeStorage.get('packcraft_social_link') || CONTACT_PROFILE_URL
   );
 
   const showToast = (text: string, type: 'info' | 'error' = 'info') => {
@@ -725,7 +757,7 @@ export default function App() {
   };
 
   const handleResetConfirm = () => {
-    localStorage.removeItem(STORAGE_ACTIVE_KEY);
+    safeStorage.remove(STORAGE_ACTIVE_KEY);
     setUndoStack((u) => [...u.slice(-24), specs]);
     setRedoStack([]);
     setIsOverrideEnabled(false);
@@ -3094,17 +3126,17 @@ export default function App() {
           bmcUsername={bmcUsername}
           onChangeBmcUsername={(val) => {
             setBmcUsername(val);
-            localStorage.setItem('packcraft_bmc_user', val);
+            safeStorage.set('packcraft_bmc_user', val);
           }}
           contactEmail={contactEmail}
           onChangeContactEmail={(val) => {
             setContactEmail(val);
-            localStorage.setItem('packcraft_contact_email', val);
+            safeStorage.set('packcraft_contact_email', val);
           }}
           socialLink={socialLink}
           onChangeSocialLink={(val) => {
             setSocialLink(val);
-            localStorage.setItem('packcraft_social_link', val);
+            safeStorage.set('packcraft_social_link', val);
           }}
           auditLog={specs.auditLog}
         />

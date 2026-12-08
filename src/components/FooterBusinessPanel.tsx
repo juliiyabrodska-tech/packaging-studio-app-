@@ -23,6 +23,10 @@ interface FooterBusinessPanelProps {
   auditLog: AuditLogEntry[];
 }
 
+// Public contact channel used when no inquiry address is configured locally.
+// Keeps a personal mailbox out of the published bundle.
+const CONTACT_PROFILE_URL = 'https://www.linkedin.com/in/juliiyabrodska';
+
 export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
   bmcUsername,
   onChangeBmcUsername,
@@ -35,13 +39,19 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [showBmcConfig, setShowBmcConfig] = useState(false);
   const [showContactConfig, setShowContactConfig] = useState(false);
-  const [developerMode, setDeveloperMode] = useState(
-    () => localStorage.getItem('packcraft_dev_mode') === 'true'
-  );
+  const [developerMode, setDeveloperMode] = useState(() => {
+    // Reading storage can throw when the browser blocks site data; this runs in
+    // a useState initializer, so an unguarded throw would stop the render.
+    try {
+      return localStorage.getItem('packcraft_dev_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const supportHref = bmcUsername.startsWith('http')
     ? bmcUsername
-    : `https://www.buymeacoffee.com/${bmcUsername || 'juliiyabrodska'}`;
+    : `https://www.buymeacoffee.com/${bmcUsername || 'packcraft'}`;
   const isMono = bmcUsername.toLowerCase().includes('mono');
 
   return (
@@ -180,11 +190,16 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <a
-                    href={`mailto:${contactEmail || 'juliiyabrodska@gmail.com'}?subject=${encodeURIComponent(
-                      'Business Process Automation & Packaging Tooling Inquiry'
-                    )}&body=${encodeURIComponent(
-                      'Hello! I am interested in business process automation, Lean optimization, or custom CAD tooling. Our requirements: '
-                    )}`}
+                    href={
+                      contactEmail
+                        ? `mailto:${contactEmail}?subject=${encodeURIComponent(
+                            'Business Process Automation & Packaging Tooling Inquiry'
+                          )}&body=${encodeURIComponent(
+                            'Hello! I am interested in business process automation, Lean optimization, or custom CAD tooling. Our requirements: '
+                          )}`
+                        : CONTACT_PROFILE_URL
+                    }
+                    {...(contactEmail ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
                     id="btn-order-custom-model"
                     className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors"
                   >
@@ -193,7 +208,7 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                   </a>
 
                   <a
-                    href={socialLink || 'https://www.linkedin.com/in/juliiyabrodska'}
+                    href={socialLink || CONTACT_PROFILE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     id="btn-business-contact"
@@ -227,7 +242,11 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                       const val = e.target.checked;
                       setDeveloperMode(val);
                       try {
-                        localStorage.setItem('packcraft_dev_mode', String(val));
+                        try {
+                          localStorage.setItem('packcraft_dev_mode', String(val));
+                        } catch (e) {
+                          console.warn('Could not persist developer mode.', e);
+                        }
                       } catch {}
                     }}
                     className="sr-only peer"
