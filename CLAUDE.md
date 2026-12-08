@@ -64,48 +64,6 @@ Each archetype has:
 
 ### Key Components
 
-<<<<<<< HEAD
-**`src/App.tsx` (main state holder, ~900 lines)**
-- Central `PackagingSpecs` state and `setSpecs()` updates
-- Handlers: `updateSpec()`, `updateVariant()`, `handleGridChange()`, `handleIndustryChange()`, `handleArtworkUpload()`
-- Auto-dimension effect that computes L/W/H from grid + unit dims and writes back to state
-- 5 control panels:
-  - Panel I: Structure & Dimensions (industry, packaging type, carton dims)
-  - Panel II: Materials, Printing & Finishing (board, colors, coating)
-  - Panel III: Variants (grid layout selector + dynamic variant inputs)
-  - Panel IV: Optional components (reinforced base, finger holes, dividers, etc.)
-  - Panel V: Team sign-off checkboxes
-- White-label config panel (expandable, hidden if `hideSupport` is true)
-- Packaging artwork upload widget
-
-**`src/components/CansAssortmentPreview.tsx` (3D preview, ~250 lines)**
-- Renders an interactive Three.js canvas showing the units in a grid
-- Grid adapts to `gridCols × gridRows`; canvas renders `cols` columns of units
-- Each unit is a UnitCard component colored by accent (red, green, violet, gold, cycling)
-- Artwork (if provided) applies as a `backgroundImage` texture on each card
-- Labels include dynamic count (e.g., "4 × 0.5 L CANS"), pack config (e.g., "2×2 — 4-UNIT PACK")
-- Three 3D unit silhouettes: Box, Cylinder, Sphere (mapped to industry.unitShape)
-
-**`src/components/PackagingDielineSVG.tsx` (2D die-line, ~600 lines)**
-- Parametric SVG that adapts to `packagingType`
-- Each archetype has its own rendering branch:
-  - `closed_box_2x2`: Unfolded net with 4 side panels, base/lid flaps, glue seam
-  - `basket_handle`: Open tray outline with partitions and handle
-  - `sleeve_pack`: Wrap rectangle with registration marks
-  - `tube_carton`: Unrolled cylinder + two round end caps with seam/crease lines
-  - `pillow_pouch`: Rounded film panel with heat-seal strips and center fold
-- All include dimension labels, fold-line markups, and a unit-footprint grid showing where units sit
-- Color scheme: black background (#1c1c1e), white grid lines, red cut lines, blue fold lines
-
-**`src/utils/pdfGenerator.ts` (PDF export, ~350 lines)**
-- Generates a 2-page PDF using jsPDF
-- **Page 1**: BOM specs table + customer build info + sign-off status
-  - Dynamic BOM includes structure type, material, dimensions, cost estimate
-  - Variant table (capped at 4 rows + a "+N more" note for large assortments)
-- **Page 2**: Parametric die-line SVG (reused from PackagingDielineSVG component)
-- **CSV export**: Row-by-row bill of materials with all variants iterated (no cap)
-- All terminology is dynamically pulled from `getIndustry()` so different industries export different labels
-=======
 **`src/App.tsx` (main state holder, ~1350 lines)**
 - Central `PackagingSpecs` state and `setSpecs()` updates
 - Handlers: `updateSpec()`, `updateVariant()`, `handleGridChange()`, `handleIndustryChange()`, `handleArtworkUpload()`
@@ -149,7 +107,6 @@ Each archetype has:
   6. Team approval status (Oleh, Serhiy, Maryna)
   7. Authorized signatures with date fields
 - All terminology dynamically sourced from `getIndustry()` so different industries export different labels
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
 ### Design System
 
@@ -271,16 +228,6 @@ Two new packaging structures with their own parametric die-lines…
 
 ## Deployment
 
-<<<<<<< HEAD
-**Vercel auto-deploy**: The app is hosted at https://juliiyabrodska-tech.github.io/packaging-studio-app-/ and automatically deploys when `main` is pushed.
-
-## Notes for Future Work
-
-- **Performance**: If 3D canvas lags with large artwork, consider lazy-loading images or compressing artwork before upload
-- **Localization**: The UI currently hard-codes English labels; adding i18n would require extracting all strings to a message catalog
-- **Testing**: No test suite exists yet; adding Jest + React Testing Library would improve refactoring safety
-- **Admin panel**: Currently no user account system; multi-user save/load would require a backend
-=======
 **GitHub Pages**: The app is hosted at https://juliiyabrodska-tech.github.io/packaging-studio-app-/
 
 **GitHub Actions Workflow**: `.github/workflows/deploy.yml` automatically builds and deploys to GitHub Pages when pushing to `main`.
@@ -303,7 +250,6 @@ The dist/ folder is gitignored (correct for build artifacts), and the workflow u
 - **Localization**: The UI currently hard-codes English labels; adding i18n would require extracting all strings to a message catalog.
 - **Testing**: No test suite exists yet; adding Jest + React Testing Library would improve refactoring safety.
 - **Admin panel**: Currently no user account system; multi-user save/load would require a backend.
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
 ---
 
@@ -433,7 +379,3 @@ Show 2D die-line → 3D preview → PDF export in 15-second video. Message: "Thi
 
 **Post 4: Industry Proof**
 Case study format: "Craft brewery was manually designing labels, updating supplier orders, tracking inventory. Now? All automated. Zero manual work."
-<<<<<<< HEAD
-
-=======
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0

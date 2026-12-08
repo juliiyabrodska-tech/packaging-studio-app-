@@ -414,9 +414,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
 
   // Section 4: Structural Extras list & Notes
   currentY = tableY + (flavorData.length * 5.5) + 6;
-<<<<<<< HEAD
-  
-=======
 
   // Check if we need a page break before extras section
   if (currentY > 200) {
@@ -425,7 +422,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     currentY = 20;
   }
 
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
   // Left half: Extras. Right half: Notes
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(10);
@@ -438,23 +434,14 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
   doc.setFont('Helvetica', 'normal');
 
   let extraY = currentY + 4;
-<<<<<<< HEAD
-=======
   const extrasHeight = 20; // 5 extras × 4 spacing
 
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
   doc.text(`- Double-Reinforced Bottom: [${reinforcedBottom ? 'YES' : 'NO'}]`, 14, extraY);
   doc.text(`- Integrated Finger Grab Holes: [${fingerHoles ? 'YES' : 'NO'}]`, 14, extraY + 4);
   doc.text(`- Sound-Proof Taste Dividers: [${flavorDividers ? 'YES' : 'NO'}]`, 14, extraY + 8);
   doc.text(`- Dry MoistureBarrier Coat: [${moistureBarrier ? 'YES' : 'NO'}]`, 14, extraY + 12);
   doc.text(`- Easy-Tear Opening Perforations: [${tearPerforation ? 'YES' : 'NO'}]`, 14, extraY + 16);
 
-<<<<<<< HEAD
-  // Notes block wrapping
-  const splitNotes = doc.splitTextToSize(cleanCyrillic(notes) || 'No custom annotations supplied for this revision block.', 84);
-  doc.text(splitNotes, 110, currentY + 4);
-
-=======
   // Notes block wrapping (max width 82mm for right column)
   const splitNotes = doc.splitTextToSize(cleanCyrillic(notes) || 'No custom annotations supplied for this revision block.', 80);
   doc.text(splitNotes, 110, currentY + 4);
@@ -462,53 +449,10 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
   // Calculate height after extras/notes
   currentY = extraY + 20 + 4;
 
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
   // Plain demo notice directly above manufacturing block
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(120, 120, 120);
-<<<<<<< HEAD
-  doc.text(
-    'This is a demo-generated document for portfolio/demonstration purposes only. No real approval, contract, or manufacturing agreement exists.',
-    12,
-    238
-  );
-
-  // Bottom Contractor Sign-Off Area
-  const signY = 242;
-  doc.setLineWidth(0.3);
-  doc.setDrawColor(120, 120, 120);
-  doc.setFillColor(252, 252, 254);
-  doc.rect(12, signY, 186, 32, 'FD');
-
-  doc.setFont('Helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(28, 28, 30);
-  doc.text('MANUFACTURING AGREEMENT & CONSENT (TEAM & CONTRACTOR SIGN-OFF BOARD)', 15, signY + 4.5);
-
-  doc.setFont('Helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(80, 80, 80);
-  doc.text('This document stands as the finalized CAD sign-off sheet. The contractor warrants that all die-cutting tolerances align with standard ISO templates.', 15, signY + 9);
-
-  // Real Team signatures mock signoff status representation
-  doc.setFont('Helvetica', 'bold');
-  doc.text(`BOM MANAGER APPROVAL: APPROVED`, 15, signY + 15);
-  doc.text(`FINANCE LEAD APPROVAL: APPROVED`, 70, signY + 15);
-  doc.text(`MARKETING LEAD APPROVAL: APPROVED`, 130, signY + 15);
-
-  doc.setDrawColor(200, 200, 200);
-  doc.line(15, signY + 17, 195, signY + 17);
-
-  // Empty contractor signature container
-  doc.setFont('Helvetica', 'bold');
-  doc.text('CONTRACTOR REPRESENTATIVE / PRINT FACTORY REPRESENTATIVE SIGNATURE:', 15, signY + 21);
-  
-  doc.setFont('Helvetica', 'normal');
-  doc.text('Signature: __________________________________', 15, signY + 26);
-  doc.text('Full Name / Name: _____________________________________', 90, signY + 26);
-  doc.text('Date / Date: ____ / ____ / 2026                 L.S. / stamp', 15, signY + 30);
-=======
 
   // Ensure demo notice has space
   if (currentY > 220) {
@@ -608,7 +552,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.text('Full Name / Name: _____________________________________', 90, signY + 26);
     doc.text('Date / Date: ____ / ____ / 2026                 L.S. / stamp', 15, signY + 30);
   }
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
   // ==========================================
   // PAGE 2: TECHNICAL CAD SHEETS (DIE-LINE VECTORS)
@@ -616,15 +559,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
   doc.addPage();
   drawPageBorder(2);
 
-<<<<<<< HEAD
-  // Page 2 header
-  doc.setFillColor(28, 28, 30);
-  doc.rect(12, 12, 186, 12, 'F');
-  doc.setFont('Helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(255, 255, 255);
-  doc.text('CAD SCHEMATIC SHEET 02 - TECHNICAL UNTRANSPOSED DIE FOLD-KINK SHEET', 16, 19.5);
-=======
   // Page 2 header (smaller, cleaner)
   doc.setFillColor(230, 28, 36);
   doc.rect(12, 12, 186, 10, 'F');
@@ -638,34 +572,18 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
   doc.setFontSize(8);
   doc.setTextColor(50, 50, 50);
   doc.text(`Packaging Type: ${formatType(packagingType)} | Scale: 1:2.8 | Units: CM`, 16, 24);
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
   // Scale, margins, boxes for the vector representation in our PDF
   // We will programmatically draw the technical blueprint of the selected packaging type!
   const canvasWidthMm = 170;
-<<<<<<< HEAD
-  const canvasHeightMm = 150;
-  const cxMm = 105;
-  const cyMm = 110;
-=======
   const canvasHeightMm = 140;
   const cxMm = 105;
   const cyMm = 100;
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
   // Let's print the specific fold layout in native sharp PDF vectors!
   doc.setDrawColor(230, 28, 36); // Red for cutting lines
   doc.setLineWidth(0.4);
 
-<<<<<<< HEAD
-  // Draw CAD background engineering grid overlay
-  doc.setDrawColor(240, 240, 240);
-  doc.setLineWidth(0.1);
-  for (let x = 15; x <= 195; x += 10) {
-    doc.line(x, 30, x, 230);
-  }
-  for (let y = 30; y <= 230; y += 10) {
-=======
   // Draw CAD background engineering grid overlay (light gray, thin)
   doc.setDrawColor(245, 245, 245);
   doc.setLineWidth(0.05);
@@ -673,23 +591,12 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.line(x, 28, x, 220);
   }
   for (let y = 28; y <= 220; y += 10) {
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
     doc.line(15, y, 195, y);
   }
 
   // Draw technical layout according to type
   if (packagingType === 'closed_box_2x2') {
     // 4 vertical panels plus 1 glue flap
-<<<<<<< HEAD
-    const canDiaMm = canDiameter * 3.5; // Scaled to fit perfectly
-    const canHeiMm = canHeight * 3.5;
-    const lMm = cartonLength * 3.5;
-    const wMm = cartonWidth * 3.5;
-    const gMm = 1.6 * 3.5; // Glue tab
-
-    const totalWidth = gMm + lMm * 2 + wMm * 2;
-    const startXMm = cxMm - totalWidth / 2;
-=======
     const canDiaMm = canDiameter * 3.2; // Scaled to fit
     const canHeiMm = canHeight * 3.2;
     const lMm = cartonLength * 3.2;
@@ -698,7 +605,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
 
     const totalWidth = gMm + lMm * 2 + wMm * 2;
     const startXMm = Math.max(20, cxMm - totalWidth / 2);
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
     const startYMm = cyMm - canHeiMm / 2;
 
     const x0 = startXMm;
@@ -708,19 +614,11 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     const x4 = x3 + lMm;
     const xEnd = x4 + wMm;
 
-<<<<<<< HEAD
-    const yTop = startYMm;
-    const yBot = startYMm + canHeiMm;
-    const flapMm = wMm * 0.7; // closure flaps
-
-    // Outer cuts in blood solid Red line (різ)
-=======
     const yTop = Math.max(30, startYMm);
     const yBot = Math.min(200, startYMm + canHeiMm);
     const flapMm = wMm * 0.7; // closure flaps
 
     // Outer cuts in red line (різ)
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
     doc.setDrawColor(230, 28, 36);
     doc.setLineWidth(0.4);
     
@@ -758,34 +656,16 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
 
   } else if (packagingType === 'basket_handle') {
     // Open carrier design with central partition handle
-<<<<<<< HEAD
-    const lMm = cartonLength * 4;
-    const wMm = cartonWidth * 4;
-    const hMm = cartonHeight * 4;
-    
-    const bx = cxMm;
-=======
     const lMm = cartonLength * 3.5;
     const wMm = cartonWidth * 3.5;
     const hMm = cartonHeight * 3.5;
 
     const bx = Math.min(110, Math.max(50, cxMm));
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
     const by = cyMm;
 
     doc.setDrawColor(230, 28, 36);
     doc.setLineWidth(0.4);
 
-<<<<<<< HEAD
-    // Center handle partition outer board
-    doc.rect(bx - lMm/2, by - hMm * 0.9, lMm, hMm * 1.5);
-    // Finger loop cutout
-    doc.rect(bx - 12, by - hMm * 0.6, 24, 6, 'S');
-
-    // Bottom plate panels folding sideways
-    doc.rect(bx - lMm/2, by - hMm * 0.9 + hMm * 1.5, lMm, wMm/2);
-    doc.rect(bx - lMm/2, by - hMm * 0.9 - wMm/2, lMm, wMm/2);
-=======
     // Center handle partition outer board (with bounds)
     const handleX = Math.max(20, bx - lMm/2);
     const handleY = Math.max(30, by - hMm * 0.9);
@@ -801,7 +681,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     // Bottom plate panels folding sideways
     doc.rect(handleX, handleY + handleH, handleW, Math.min(30, wMm/2));
     doc.rect(handleX, handleY - Math.min(30, wMm/2), handleW, Math.min(30, wMm/2));
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
     // dashed centerfolds
     doc.setDrawColor(100, 100, 100);
@@ -812,17 +691,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
   } else if (packagingType === 'tube_carton') {
     // Cylindrical tube: unrolled wall rectangle + two round end caps
     const circumference = Math.PI * cartonLength;
-<<<<<<< HEAD
-    const bodyW = Math.min(150, circumference * 3);
-    const hMm = Math.min(120, cartonHeight * 4);
-    const capR = Math.min(22, (cartonLength * 3) / 2);
-    const sx = cxMm - bodyW / 2;
-    const sy = cyMm - hMm / 2;
-
-    doc.setDrawColor(230, 28, 36);
-    doc.setLineWidth(0.4);
-    doc.rect(sx, sy, bodyW, hMm);
-=======
     const bodyW = Math.min(140, circumference * 2.8);
     const hMm = Math.min(110, cartonHeight * 3.5);
     const capR = Math.min(20, (cartonLength * 2.8) / 2);
@@ -832,7 +700,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.setDrawColor(230, 28, 36);
     doc.setLineWidth(0.4);
     doc.rect(sx, sy, Math.min(175 - sx, bodyW), Math.min(190 - sy, hMm));
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
     doc.setDrawColor(100, 100, 100);
     doc.setLineWidth(0.2);
@@ -846,21 +713,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.circle(sx + bodyW * 0.72, sy + hMm + capR + 3, capR);
   } else if (packagingType === 'pillow_pouch') {
     // Pillow pouch: rounded film panel with top & bottom heat-seal strips
-<<<<<<< HEAD
-    const wMm = Math.min(150, cartonLength * 5);
-    const hMm = Math.min(150, cartonHeight * 4);
-    const sx = cxMm - wMm / 2;
-    const sy = cyMm - hMm / 2;
-    const seal = Math.min(8, hMm * 0.14);
-
-    doc.setDrawColor(230, 28, 36);
-    doc.setLineWidth(0.4);
-    doc.roundedRect(sx, sy, wMm, hMm, 3, 3);
-
-    doc.setFillColor(245, 220, 222);
-    doc.rect(sx, sy, wMm, seal, 'F');
-    doc.rect(sx, sy + hMm - seal, wMm, seal, 'F');
-=======
     const wMm = Math.min(130, cartonLength * 4);
     const hMm = Math.min(130, cartonHeight * 3.5);
     const sx = Math.max(25, cxMm - wMm / 2);
@@ -874,7 +726,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.setFillColor(245, 220, 222);
     doc.rect(sx, sy, Math.min(170 - sx, wMm), seal, 'F');
     doc.rect(sx, Math.min(sy + hMm - seal, 185 - seal), Math.min(170 - sx, wMm), seal, 'F');
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
     doc.setDrawColor(100, 100, 100);
     doc.setLineWidth(0.2);
@@ -883,15 +734,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     doc.setLineDashPattern([], 0);
   } else {
     // Sleeve pack template
-<<<<<<< HEAD
-    const lMm = cartonLength * 4;
-    const wMm = cartonWidth * 4;
-    const hMm = cartonHeight * 4;
-
-    const totalW = lMm * 2 + hMm * 2 + 10;
-    const sx = cxMm - totalW / 2;
-    const sy = cyMm - wMm / 2;
-=======
     const lMm = cartonLength * 3.2;
     const wMm = cartonWidth * 3.2;
     const hMm = cartonHeight * 3.2;
@@ -899,35 +741,17 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
     const totalW = Math.min(140, lMm * 2 + hMm * 2 + 8);
     const sx = Math.max(20, cxMm - totalW / 2);
     const sy = Math.max(40, cyMm - wMm / 2);
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
     doc.setDrawColor(230, 28, 36);
     doc.setLineWidth(0.4);
 
-<<<<<<< HEAD
-    // Outer rectangle strip
-    doc.rect(sx, sy, totalW, wMm);
-=======
     // Outer rectangle strip (bounded)
     doc.rect(sx, sy, Math.min(175 - sx, totalW), Math.min(180 - sy, wMm));
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
 
     // Folds
     doc.setDrawColor(100, 100, 100);
     doc.setLineWidth(0.2);
     doc.setLineDashPattern([1.5, 1], 0);
-<<<<<<< HEAD
-    doc.line(sx + 10, sy, sx + 10, sy + wMm);
-    doc.line(sx + 10 + lMm, sy, sx + 10 + lMm, sy + wMm);
-    doc.line(sx + 10 + lMm + hMm, sy, sx + 10 + lMm + hMm, sy + wMm);
-    doc.line(sx + 10 + lMm * 2 + hMm, sy, sx + 10 + lMm * 2 + hMm, sy + wMm);
-
-    if (fingerHoles) {
-      doc.setDrawColor(230, 28, 36);
-      doc.setLineDashPattern([], 0);
-      doc.circle(sx + 10 + lMm + hMm / 3, sy + wMm / 2, 5);
-      doc.circle(sx + 10 + lMm + (2 * hMm) / 3, sy + wMm / 2, 5);
-=======
 
     const fold1 = sx + 8;
     const fold2 = sx + 8 + lMm;
@@ -945,7 +769,6 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs) => {
       doc.setLineDashPattern([], 0);
       doc.circle(fold2 + hMm / 3, sy + Math.min(180 - sy, wMm) / 2, 4);
       doc.circle(fold2 + (2 * hMm) / 3, sy + Math.min(180 - sy, wMm) / 2, 4);
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
     }
   }
 

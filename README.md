@@ -1,25 +1,3 @@
-<<<<<<< HEAD
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
-
-# Run and deploy your AI Studio app
-
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/1cc96ca4-9d68-48c9-a674-062c8b58f776
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
-=======
 # PackCraft Studio: packaging spec, die-line and approval in one screen
 
 **Live app:** https://juliiyabrodska-tech.github.io/packaging-studio-app-/
@@ -55,4 +33,3 @@ npm run dev     # http://localhost:3000
 ```
 
 Built by Yuliia Brodska with AI-assisted development (Google AI Studio, Claude).
->>>>>>> aaf33002df9f1349f693dd624bba034095cce6f0
