@@ -429,7 +429,7 @@ export async function exportProjectZip(specs: PackagingSpecs) {
       `Layout: ${specs.packagingType} / ${specs.packLayout}`,
       `Exported: ${new Date().toISOString()}`,
       ``,
-      `Note: PDF specification sheet and cost figures are planning/demonstration outputs.`,
+      `Note: cost figures are planning estimates from area x grammage x price, not a supplier quotation.`,
       `Verify final dieline tolerances and CMYK separations with your converter before tooling.`,
     ].join('\n')
   );
