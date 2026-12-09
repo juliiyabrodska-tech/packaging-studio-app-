@@ -431,7 +431,7 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
   doc.setFontSize(7.2);
   if (isProductionReady) {
     doc.setTextColor(150, 220, 190);
-    safeText(doc, 'LOCAL RELEASE READY', 194, 18.8, { align: 'right' });
+    safeText(doc, 'LOCAL DRAFT', 194, 18.8, { align: 'right' });
   } else {
     doc.setTextColor(232, 184, 116);
     safeText(doc, 'DRAFT OUTPUT', 194, 18.8, { align: 'right' });
@@ -462,6 +462,8 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
 
   currentY += 4.8;
   doc.setFont('Helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(45, 55, 65);
   safeText(doc, 'Local Approval Draft:', 12, currentY);
 
   const hasIncompleteReviewerDetails = (approvals || []).slice(0, 3).some(
@@ -480,20 +482,26 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
   } else {
     doc.setTextColor(160, 108, 38);
   }
+  safeText(doc, approvalSummaryText, 45, currentY);
+
+  currentY += 3.8;
+  doc.setFont('Helvetica', 'normal');
+  doc.setFontSize(7.0);
+  doc.setTextColor(92, 102, 112);
   safeText(
     doc,
-    `${approvalSummaryText} (No external identity verification; no legal or contractual approval.)`,
-    47,
+    '(No external identity verification; no legal or contractual approval.)',
+    45,
     currentY
   );
 
   doc.setTextColor(45, 55, 65);
   doc.setDrawColor(215, 222, 228);
   doc.setLineWidth(0.2);
-  doc.line(12, 40.5, 198, 40.5);
+  doc.line(12, 43.8, 198, 43.8);
 
   // Section 1: Core Design Configuration
-  currentY = 46;
+  currentY = 48.5;
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(...steelBlue);
@@ -1161,11 +1169,16 @@ export const buildBOMCsvString = (specs: PackagingSpecs): string => {
   const { count } = LAYOUT_CONFIG[specs.packLayout] || LAYOUT_CONFIG['2x2'];
   const cost = calculateCostBreakdown(specs);
 
+  const humanType = specs.packagingType === 'closed_box_2x2' ? 'Closed Box Carton' : specs.packagingType === 'basket_handle' ? 'Basket Carrier with Handle' : 'Tension Sleeve Wrap';
+  const humanMaterial = specs.outerMaterial === 'pure_kraft' ? 'Unbleached Kraft Board' : specs.outerMaterial === 'solid_sulfate' ? 'Solid Bleached Sulfate (SBB)' : specs.outerMaterial === 'recyclable_gd2' ? 'Recycled Board GD2' : 'Bleed Underlay';
+  const humanPrint = specs.printingMethod === 'offset' ? 'Litho Offset (High Detail)' : specs.printingMethod === 'flexo' ? 'High-Speed Flexography' : 'Digital Latex (Short Run)';
+  const humanCoating = specs.coatingOption === 'matte' ? 'Protective Matte Varnish' : specs.coatingOption === 'gloss' ? 'High Gloss Varnish' : specs.coatingOption === 'uv_selective' ? 'Selective Spot UV' : specs.coatingOption === 'soft_touch' ? 'Soft-Touch Lamination' : 'Uncoated Raw Board';
+
   const rows: string[][] = [
     ['Project Name', specs.projectName, '-', 'PackCraft Studio configuration'],
     ['Project ID', specs.projectId, '-', 'Local project identifier'],
     ['Version', specs.configVersion, '-', 'Configuration revision'],
-    ['Structure Type', specs.packagingType, '-', 'Primary carton geometry'],
+    ['Structure Type', humanType, '-', 'Primary carton geometry'],
     ['Pack Layout', specs.packLayout, `${count} cans`, 'Multi-pack matrix'],
     ['Can Diameter', formatNum(specs.canDiameter), 'cm', 'Container outer diameter'],
     ['Can Height', formatNum(specs.canHeight), 'cm', 'Container height'],
@@ -1174,15 +1187,15 @@ export const buildBOMCsvString = (specs: PackagingSpecs): string => {
     ['Carton Height (H)', formatNum(specs.cartonHeight), 'cm', 'Z-axis box dimension'],
     ['Glue Flap Width', formatNum(specs.glueFlapWidth), 'cm', 'Adhesive seam allowance'],
     ['Bleed / Tolerance', `${formatNum(specs.bleedMm, 1)} / ${formatNum(specs.toleranceMm, 1)}`, 'mm', 'Print bleed & folding tolerance'],
-    ['Board Stock', specs.outerMaterial, '-', 'Outer carton board grade'],
+    ['Board Stock', humanMaterial, '-', 'Outer carton board grade'],
     ['Board Weight', specs.materialWeight, '-', 'Grammage'],
     ['Board Thickness', specs.materialThickness, '-', 'Caliper'],
-    ['Printing Method', specs.printingMethod, '-', 'Ink transfer method'],
+    ['Printing Method', humanPrint, '-', 'Ink transfer method'],
     ['Colors Count', String(specs.colorsCount), 'colors', 'Process + spot ink channels'],
-    ['Protective Coating', specs.coatingOption, '-', 'Surface finish'],
+    ['Protective Coating', humanCoating, '-', 'Surface finish'],
     ['Board Area / Unit', formatNum(cost.areaSqM, 4), 'm2', 'Estimated unfolded area'],
     ['Order Quantity', String(specs.costSettings.orderQuantity), 'units', 'Planned run size'],
-    ['Est. Quoted Price / Unit', formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 3), cost.currency, 'Approximate planning estimate'],
+    ['Est. Quoted Price / Unit', formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 2), cost.currency, 'Approximate planning estimate'],
     ['Est. Total Order Quote', formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 2), cost.currency, 'Approximate planning estimate'],
   ];
 

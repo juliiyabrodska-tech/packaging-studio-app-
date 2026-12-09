@@ -1,13 +1,6 @@
 import { CurrencyCode, LAYOUT_CONFIG, PackagingSpecs } from '../types';
 import { roundNum } from './validation';
 
-/**
- * Static conversion rates, entered by hand and not fetched from any feed.
- * Costs are modelled in USD and converted for display only, so a quote in a
- * non-USD currency is indicative until the rate is confirmed for the order date.
- */
-export const FX_RATES_AS_OF = '2026-12-08';
-
 export const CURRENCY_RATES: Record<CurrencyCode, { symbol: string; rateFromUsd: number; label: string }> = {
   USD: { symbol: '$', rateFromUsd: 1, label: 'USD ($)' },
   EUR: { symbol: '€', rateFromUsd: 0.92, label: 'EUR (€)' },

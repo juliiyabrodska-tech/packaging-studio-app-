@@ -23,10 +23,6 @@ interface FooterBusinessPanelProps {
   auditLog: AuditLogEntry[];
 }
 
-// Public contact channel used when no inquiry address is configured locally.
-// Keeps a personal mailbox out of the published bundle.
-const CONTACT_PROFILE_URL = 'https://www.linkedin.com/in/juliiyabrodska';
-
 export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
   bmcUsername,
   onChangeBmcUsername,
@@ -39,19 +35,15 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [showBmcConfig, setShowBmcConfig] = useState(false);
   const [showContactConfig, setShowContactConfig] = useState(false);
-  const [developerMode, setDeveloperMode] = useState(() => {
-    // Reading storage can throw when the browser blocks site data; this runs in
-    // a useState initializer, so an unguarded throw would stop the render.
-    try {
-      return localStorage.getItem('packcraft_dev_mode') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [developerMode, setDeveloperMode] = useState(
+    () => localStorage.getItem('packcraft_dev_mode') === 'true'
+  );
 
-  const supportHref = bmcUsername.startsWith('http')
-    ? bmcUsername
-    : `https://www.buymeacoffee.com/${bmcUsername || 'packcraft'}`;
+  const supportHref = bmcUsername.trim()
+    ? bmcUsername.startsWith('http')
+      ? bmcUsername
+      : `https://www.buymeacoffee.com/${bmcUsername}`
+    : '';
   const isMono = bmcUsername.toLowerCase().includes('mono');
 
   return (
@@ -63,7 +55,7 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
             <Info className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF] shrink-0 mt-0.5 md:mt-0" />
             <span>
               <span className="font-semibold text-[#1E3340] dark:text-[#E2DED6]">Production Notes:</span>{' '}
-              2D unfolded dielines, 3D assembly views, and BOM estimates compute client-side from canister geometry and ISO-9051 board tolerances. Project data stays in browser storage.
+              2D unfolded dielines, 3D assembly views, and BOM estimates compute client-side from canister geometry and folding board tolerances. Project data stays in browser storage.
             </span>
           </div>
 
@@ -107,33 +99,43 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                 {showBmcConfig && (
                   <div className="bg-[#EAE4D9] dark:bg-[#171C1F] p-3 rounded-sm border border-[#B6C4C5] dark:border-[#334045] space-y-2">
                     <label htmlFor="input-bmc-link" className="block text-xs text-[#465760] dark:text-[#9AA4A9]">
-                      Monobank (Base/Jar), Diaka, or Buy Me a Coffee URL / Username
+                      Support / Coffee / Tip URL or Username
                     </label>
                     <input
                       id="input-bmc-link"
                       type="text"
                       value={bmcUsername}
                       onChange={(e) => onChangeBmcUsername(e.target.value)}
-                      placeholder="https://send.monobank.ua/jar/..."
+                      placeholder="https://..."
                       className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] font-mono text-xs rounded-sm px-2.5 py-2 focus:border-[#0E5B66] focus:outline-none"
                     />
                   </div>
                 )}
 
                 <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-                  PackCraft Studio demonstrates rapid CAD prototyping, Lean workflow tooling, and client-side manufacturing calculations. Contributions help fund ongoing open-source tools and automation templates.
+                  PackCraft Studio demonstrates rapid CAD prototyping, Lean workflow tooling, and client-side manufacturing calculations.
                 </p>
 
-                <a
-                  href={supportHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  id="btn-buy-me-coffee"
-                  className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-sm border border-[#0E5B66] bg-[#DCEAEA] hover:bg-[#CFE1E1] dark:bg-[#1A393F] dark:hover:bg-[#23484F] text-[#0E5B66] dark:text-[#E2F0F2] text-xs font-semibold transition-colors"
-                >
-                  <span>{isMono ? 'Support via Monobank' : 'Buy Me a Coffee'}</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-                </a>
+                {supportHref ? (
+                  <a
+                    href={supportHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    id="btn-buy-me-coffee"
+                    className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-sm border border-[#0E5B66] bg-[#DCEAEA] hover:bg-[#CFE1E1] dark:bg-[#1A393F] dark:hover:bg-[#23484F] text-[#0E5B66] dark:text-[#E2F0F2] text-xs font-semibold transition-colors"
+                  >
+                    <span>Support the Project</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowBmcConfig(true)}
+                    className="inline-flex w-full items-center justify-center gap-2 px-4 py-2 rounded-sm border border-dashed border-[#B6C4C5] dark:border-[#334045] text-xs text-[#5D6E76] dark:text-[#9AA4A9] hover:border-[#0E5B66] transition-colors cursor-pointer bg-transparent"
+                  >
+                    <span>Configure support link in Settings</span>
+                  </button>
+                )}
               </div>
 
               {/* Business & Automation Section */}
@@ -170,14 +172,14 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                     </div>
                     <div>
                       <label htmlFor="input-social-link" className="block text-xs text-[#465760] dark:text-[#9AA4A9] mb-1">
-                        Profile Link (LinkedIn / Website)
+                        Profile Link (Website / Social)
                       </label>
                       <input
                         id="input-social-link"
                         type="url"
                         value={socialLink}
                         onChange={(e) => onChangeSocialLink(e.target.value)}
-                        placeholder="https://www.linkedin.com/..."
+                        placeholder="https://..."
                         className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] font-mono text-xs rounded-sm px-2.5 py-2 focus:border-[#0E5B66] focus:outline-none"
                       />
                     </div>
@@ -185,38 +187,55 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                 )}
 
                 <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-                  Looking to streamline operations with Lean methodology, custom packaging configurators, or n8n/Make workflow automations? Reach out directly using the links below.
+                  Looking to streamline operations with Lean methodology, custom packaging configurators, or workflow automations? Reach out directly using the links below.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <a
-                    href={
-                      contactEmail
-                        ? `mailto:${contactEmail}?subject=${encodeURIComponent(
-                            'Business Process Automation & Packaging Tooling Inquiry'
-                          )}&body=${encodeURIComponent(
-                            'Hello! I am interested in business process automation, Lean optimization, or custom CAD tooling. Our requirements: '
-                          )}`
-                        : CONTACT_PROFILE_URL
-                    }
-                    {...(contactEmail ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                    id="btn-order-custom-model"
-                    className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-                    <span>Order Automation</span>
-                  </a>
+                  {contactEmail.trim() ? (
+                    <a
+                      href={`mailto:${contactEmail}?subject=${encodeURIComponent(
+                        'Business Process Automation & Packaging Tooling Inquiry'
+                      )}&body=${encodeURIComponent(
+                        'Hello! I am interested in business process automation, Lean optimization, or custom CAD tooling. Our requirements: '
+                      )}`}
+                      id="btn-order-custom-model"
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
+                      <span>Order Automation</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowContactConfig(true)}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-dashed border-[#B6C4C5] dark:border-[#334045] text-xs text-[#5D6E76] dark:text-[#9AA4A9] hover:border-[#0E5B66] transition-colors cursor-pointer bg-transparent"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Set Email in Settings</span>
+                    </button>
+                  )}
 
-                  <a
-                    href={socialLink || CONTACT_PROFILE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    id="btn-business-contact"
-                    className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-                    <span>Connect on LinkedIn</span>
-                  </a>
+                  {socialLink.trim() ? (
+                    <a
+                      href={socialLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      id="btn-business-contact"
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
+                      <span>Visit Profile</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowContactConfig(true)}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-dashed border-[#B6C4C5] dark:border-[#334045] text-xs text-[#5D6E76] dark:text-[#9AA4A9] hover:border-[#0E5B66] transition-colors cursor-pointer bg-transparent"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Set Link in Settings</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -242,11 +261,7 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
                       const val = e.target.checked;
                       setDeveloperMode(val);
                       try {
-                        try {
-                          localStorage.setItem('packcraft_dev_mode', String(val));
-                        } catch (e) {
-                          console.warn('Could not persist developer mode.', e);
-                        }
+                        localStorage.setItem('packcraft_dev_mode', String(val));
                       } catch {}
                     }}
                     className="sr-only peer"

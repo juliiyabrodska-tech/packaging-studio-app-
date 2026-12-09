@@ -190,16 +190,37 @@ export function buildDielineGeometry(specs: PackagingSpecs): DielineGeometry {
       { x1: G + L, y1: flapDepthCm * 2 + H, x2: G + L, y2: flapDepthCm + H, layer: 'CUT' }
     );
 
-    // Can footprints inside Panel 1 & Panel 3
+    // Can footprints inside Panel 1 & Panel 3 (and 3x3 grid)
     for (let c = 0; c < cols; c++) {
       const cxPx = x1 + ((c + 0.5) / cols) * lPx;
       const cxPx3 = x3 + ((c + 0.5) / cols) * lPx;
       const rPx = Math.min(canDiameter * 0.48 * scale, (lPx / cols) * 0.45);
-      circles.push({ cx: cxPx, cy: yT + hPx * 0.55, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${c + 1}` });
-      if (rows > 1) {
-        circles.push({ cx: cxPx3, cy: yT + hPx * 0.55, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols + c + 1}` });
+      const rCm = canDiameter / 2;
+      const cxCm1 = G + ((c + 0.5) / cols) * L;
+      const cxCm3 = G + L + W + ((c + 0.5) / cols) * L;
+
+      if (rows === 3) {
+        // Row 1 (top of Panel 1: C1..C3)
+        circles.push({ cx: cxPx, cy: yT + hPx * 0.35, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${c + 1}` });
+        dxfCircles.push({ cx: cxCm1, cy: flapDepthCm + H * 0.35, r: rCm, layer: 'CAN_FOOTPRINT' });
+
+        // Row 2 (Panel 3: C4..C6)
+        circles.push({ cx: cxPx3, cy: yT + hPx * 0.50, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols + c + 1}` });
+        dxfCircles.push({ cx: cxCm3, cy: flapDepthCm + H * 0.50, r: rCm, layer: 'CAN_FOOTPRINT' });
+
+        // Row 3 (bottom of Panel 1: C7..C9)
+        circles.push({ cx: cxPx, cy: yT + hPx * 0.68, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols * 2 + c + 1}` });
+        dxfCircles.push({ cx: cxCm1, cy: flapDepthCm + H * 0.68, r: rCm, layer: 'CAN_FOOTPRINT' });
+      } else {
+        // Standard 1-row or 2-row (1x2, 1x3, 2x2, 2x3)
+        circles.push({ cx: cxPx, cy: yT + hPx * 0.55, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${c + 1}` });
+        dxfCircles.push({ cx: cxCm1, cy: flapDepthCm + H * 0.55, r: rCm, layer: 'CAN_FOOTPRINT' });
+
+        if (rows > 1) {
+          circles.push({ cx: cxPx3, cy: yT + hPx * 0.55, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols + c + 1}` });
+          dxfCircles.push({ cx: cxCm3, cy: flapDepthCm + H * 0.55, r: rCm, layer: 'CAN_FOOTPRINT' });
+        }
       }
-      dxfCircles.push({ cx: G + ((c + 0.5) / cols) * L, cy: flapDepthCm + H * 0.5, r: canDiameter / 2, layer: 'CAN_FOOTPRINT' });
     }
 
     // Finger carry holes on top panel 2 if enabled
@@ -210,8 +231,8 @@ export function buildDielineGeometry(specs: PackagingSpecs): DielineGeometry {
         { cx: x2 + wPx * 0.65, cy: yT + hPx * 0.5, r: holeR, layer: 'CUT' }
       );
       dxfCircles.push(
-        { cx: G + L + W * 0.35, cy: flapDepthCm + H * 0.5, r: 1.1, layer: 'CUT' },
-        { cx: G + L + W * 0.65, cy: flapDepthCm + H * 0.5, r: 1.1, layer: 'CUT' }
+        { cx: G + L + W * 0.35, cy: flapDepthCm + H * 0.5, r: holeR / scale, layer: 'CUT' },
+        { cx: G + L + W * 0.65, cy: flapDepthCm + H * 0.5, r: holeR / scale, layer: 'CUT' }
       );
     }
 
@@ -301,11 +322,20 @@ export function buildDielineGeometry(specs: PackagingSpecs): DielineGeometry {
     for (let c = 0; c < cols; c++) {
       const cxSlot = cx - lPx / 2 + ((c + 0.5) / cols) * lPx;
       const rPx = Math.min(canDiameter * 0.42 * scale, (lPx / cols) * 0.42);
-      circles.push({ cx: cxSlot, cy: cy - hPx * 0.08, r: rPx, layer: 'CAN_FOOTPRINT' });
+      const rCm = canDiameter / 2;
+      const cxCm = ((c + 0.5) / cols) * L;
+
+      circles.push({ cx: cxSlot, cy: cy - hPx * 0.08, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${c + 1}` });
+      dxfCircles.push({ cx: cxCm, cy: H * 0.4, r: rCm, layer: 'CAN_FOOTPRINT' });
+
       if (rows > 1) {
-        circles.push({ cx: cxSlot, cy: cy + wHalfPx * 0.5, r: rPx, layer: 'CAN_FOOTPRINT' });
+        circles.push({ cx: cxSlot, cy: cy + wHalfPx * 0.5, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols + c + 1}` });
+        dxfCircles.push({ cx: cxCm, cy: H * 0.8 + W * 0.25, r: rCm, layer: 'CAN_FOOTPRINT' });
       }
-      dxfCircles.push({ cx: ((c + 0.5) / cols) * L, cy: H * 0.5, r: canDiameter / 2, layer: 'CAN_FOOTPRINT' });
+      if (rows > 2) {
+        circles.push({ cx: cxSlot, cy: cy + wHalfPx * 0.85, r: rPx, layer: 'CAN_FOOTPRINT', label: `C${cols * 2 + c + 1}` });
+        dxfCircles.push({ cx: cxCm, cy: H * 0.8 + W * 0.75, r: rCm, layer: 'CAN_FOOTPRINT' });
+      }
     }
 
     dxfLines.push(
@@ -424,6 +454,10 @@ export function buildDielineGeometry(specs: PackagingSpecs): DielineGeometry {
       { cx: x2 + hPx * 0.3, cy: yT + wPx * 0.5, r: holeR, layer: 'CUT' },
       { cx: x2 + hPx * 0.7, cy: yT + wPx * 0.5, r: holeR, layer: 'CUT' }
     );
+    dxfCircles.push(
+      { cx: G + L + (H * 0.3), cy: W * 0.5, r: holeR / scale, layer: 'CUT' },
+      { cx: G + L + (H * 0.7), cy: W * 0.5, r: holeR / scale, layer: 'CUT' }
+    );
   }
 
   for (let c = 0; c < cols; c++) {
@@ -432,6 +466,13 @@ export function buildDielineGeometry(specs: PackagingSpecs): DielineGeometry {
         cx: x1 + ((c + 0.5) / cols) * lPx,
         cy: yT + ((r + 0.5) / rows) * wPx,
         r: Math.min(canDiameter * 0.42 * scale, (lPx / cols) * 0.42),
+        layer: 'CAN_FOOTPRINT',
+        label: `C${r * cols + c + 1}`,
+      });
+      dxfCircles.push({
+        cx: G + ((c + 0.5) / cols) * L,
+        cy: ((r + 0.5) / rows) * W,
+        r: canDiameter / 2,
         layer: 'CAN_FOOTPRINT',
       });
     }

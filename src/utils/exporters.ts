@@ -12,16 +12,7 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  // Deferred cleanup runs outside the caller's try/catch, so guard it here:
-  // an uncaught throw would surface as an error even though the download
-  // itself already succeeded.
-  setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // the object URL is released with the document anyway
-    }
-  }, 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function buildDielineSVGString(specs: PackagingSpecs): string {
@@ -429,7 +420,7 @@ export async function exportProjectZip(specs: PackagingSpecs) {
       `Layout: ${specs.packagingType} / ${specs.packLayout}`,
       `Exported: ${new Date().toISOString()}`,
       ``,
-      `Note: cost figures are planning estimates from area x grammage x price, not a supplier quotation.`,
+      `Note: PDF specification sheet and cost figures are planning/demonstration outputs.`,
       `Verify final dieline tolerances and CMYK separations with your converter before tooling.`,
     ].join('\n')
   );

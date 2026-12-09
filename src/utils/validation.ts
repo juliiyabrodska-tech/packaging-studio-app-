@@ -253,3 +253,71 @@ export function validatePackagingSpecs(specs: PackagingSpecs): ManufacturingWarn
 
   return warnings;
 }
+
+export interface NumericFieldRule {
+  min: number;
+  max: number;
+  allowZero?: boolean;
+  integerOnly?: boolean;
+  label: string;
+  unit: string;
+}
+
+export const NUMERIC_FIELD_RULES: Record<string, NumericFieldRule> = {
+  canDiameter: { min: 3, max: 15, allowZero: false, label: 'Can Diameter', unit: 'cm' },
+  canHeight: { min: 6, max: 30, allowZero: false, label: 'Can Height', unit: 'cm' },
+  glueFlapWidth: { min: 0.5, max: 6, allowZero: false, label: 'Glue Flap', unit: 'cm' },
+  cartonLength: { min: 3, max: 100, allowZero: false, label: 'Carton Length', unit: 'cm' },
+  cartonWidth: { min: 3, max: 100, allowZero: false, label: 'Carton Width', unit: 'cm' },
+  cartonHeight: { min: 6, max: 50, allowZero: false, label: 'Carton Height', unit: 'cm' },
+  bleedMm: { min: 0, max: 15, allowZero: true, label: 'Bleed', unit: 'mm' },
+  toleranceMm: { min: 0, max: 12, allowZero: true, label: 'Tolerance', unit: 'mm' },
+  perforationPitchMm: { min: 1, max: 12, allowZero: false, label: 'Perf Pitch', unit: 'mm' },
+  thicknessMm: { min: 0.25, max: 1.5, allowZero: false, label: 'Board Caliper', unit: 'mm' },
+  orderQuantity: { min: 100, max: 1000000, allowZero: false, integerOnly: true, label: 'Order Quantity', unit: 'units' },
+  wastePercent: { min: 0, max: 25, allowZero: true, label: 'Make-Ready Waste', unit: '%' },
+  shippingCost: { min: 0, max: 100000, allowZero: true, label: 'Shipping Cost', unit: 'USD' },
+  marginPercent: { min: 0, max: 60, allowZero: true, label: 'Target Margin', unit: '%' },
+};
+
+export function validateNumericInput(fieldName: string, rawValue: string | number): string | null {
+  const rule = NUMERIC_FIELD_RULES[fieldName];
+  if (!rule) return null;
+
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      return `${rule.label} is required.`;
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
+      return `${rule.label} must be a valid number.`;
+    }
+  }
+
+  const num = typeof rawValue === 'number' ? rawValue : parseFloat(rawValue as string);
+  if (isNaN(num)) {
+    return `${rule.label} must be a valid number.`;
+  }
+
+  if (num < 0) {
+    return `${rule.label} cannot be negative.`;
+  }
+
+  if (!rule.allowZero && num === 0) {
+    return `${rule.label} must be greater than 0 ${rule.unit}.`;
+  }
+
+  if (rule.integerOnly && !Number.isInteger(num)) {
+    return `${rule.label} must be a whole number.`;
+  }
+
+  if (num < rule.min) {
+    return `${rule.label} must be at least ${rule.min} ${rule.unit}.`;
+  }
+
+  if (num > rule.max) {
+    return `${rule.label} cannot exceed ${rule.max} ${rule.unit}.`;
+  }
+
+  return null;
+}

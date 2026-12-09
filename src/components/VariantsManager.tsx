@@ -94,9 +94,6 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
 
   const handleCsvUpload = (file: File) => {
     const reader = new FileReader();
-    reader.onerror = () => {
-      setCsvFeedback('Failed to read the selected CSV file.');
-    };
     reader.onload = () => {
       const text = String(reader.result || '');
       const lines = text
