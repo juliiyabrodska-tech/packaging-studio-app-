@@ -655,11 +655,17 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
   doc.text(disclaimerLines.slice(0, 2), 12, 222);
 
   // Bottom Local Approval Draft Box (y=231..275, safely above footer y=280.5)
+  const approvalSlice = (approvals || []).slice(0, 3);
+  const hasAnyComment = approvalSlice.some((e) => Boolean(e.comment?.trim()));
   const signY = 231;
+  const boxHeight = hasAnyComment ? 44 : 40.2;
+  const dividerOffset = hasAnyComment ? 34 : 30.2;
+  const vendorLineOffset = hasAnyComment ? 40 : 36.2;
+
   doc.setLineWidth(0.3);
   doc.setDrawColor(160, 170, 180);
   doc.setFillColor(248, 250, 252);
-  doc.rect(12, signY, 186, 44, 'FD');
+  doc.rect(12, signY, 186, boxHeight, 'FD');
 
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(8);
@@ -676,7 +682,7 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
     signY + 8.8
   );
 
-  (approvals || []).slice(0, 3).forEach((entry, idx) => {
+  approvalSlice.forEach((entry, idx) => {
     const colX = 15 + idx * 61;
     const statusLabel = getLocalApprovalSummaryLabel(entry);
     doc.setFont('Helvetica', 'bold');
@@ -702,20 +708,22 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
     doc.setTextColor(75, 85, 95);
     const reviewerText = entry.personName?.trim() ? entry.personName.trim() : 'Pending information';
     const dateText = entry.date?.trim() ? entry.date.trim() : 'Pending information';
-    const commentText = entry.comment?.trim() ? entry.comment.trim() : 'None';
+    const commentText = entry.comment?.trim();
 
     doc.text(fitTextToWidth(doc, `Name: ${reviewerText}`, 58), colX, signY + 23);
     doc.text(fitTextToWidth(doc, `Date: ${dateText}`, 58), colX, signY + 26.8);
-    doc.text(fitTextToWidth(doc, `Note: ${commentText}`, 58), colX, signY + 30.6);
+    if (commentText) {
+      doc.text(fitTextToWidth(doc, `Note: ${commentText}`, 58), colX, signY + 30.6);
+    }
   });
 
   doc.setDrawColor(200, 208, 214);
-  doc.line(15, signY + 34, 195, signY + 34);
+  doc.line(15, signY + dividerOffset, 195, signY + dividerOffset);
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(7.2);
   doc.setTextColor(75, 85, 95);
-  safeText(doc, 'Vendor Pre-Press Reviewer: ___________________________', 15, signY + 40);
-  safeText(doc, 'Date: ____ / ____ / 2026', 142, signY + 40);
+  safeText(doc, 'Vendor Pre-Press Reviewer: ___________________________', 15, signY + vendorLineOffset);
+  safeText(doc, 'Date: ____ / ____ / 2026', 142, signY + vendorLineOffset);
 
   // ==========================================
   // PAGE 2: TECHNICAL CAD DIELINE SHEET
