@@ -63,15 +63,17 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              id="footer-btn-pdf-spec"
+              disabled={!canExportPDF}
               onClick={onExportPDF}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors ${
                 canExportPDF
                   ? 'bg-[#0B2545] text-white hover:bg-[#133863] cursor-pointer shadow-xs'
-                  : 'bg-[#B6C4C5]/40 text-[#465760] dark:text-[#9AA4A9] cursor-pointer border border-[#B6C4C5]'
+                  : 'bg-[#B6C4C5]/40 text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed border border-[#B6C4C5] opacity-75'
               }`}
               title={canExportPDF ? 'Generate Production PDF Specification' : exportLockReason}
             >
-              <FileDown className="w-3.5 h-3.5 text-[#3DDC97]" />
+              <FileDown className={`w-3.5 h-3.5 ${canExportPDF ? 'text-[#3DDC97]' : 'text-[#5D6E76]'}`} />
               <span>PDF Spec</span>
             </button>
             {!canExportPDF && (

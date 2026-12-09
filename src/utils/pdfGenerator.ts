@@ -15,6 +15,7 @@ const CYRILLIC_TO_LATIN: Record<string, string> = {
   Ь: '', Ю: 'Yu', Я: 'Ya',
   '’': "'", '‘': "'", '“': '"', '”': '"', '²': '2', '³': '3', '×': 'x',
   '—': '-', '–': '-', '−': '-', '·': '·', '•': '-', '…': '...', '°': ' deg', '±': '+/-',
+  '€': 'EUR ', '£': 'GBP ', '₴': 'UAH ',
 };
 
 /**
@@ -316,34 +317,12 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
 
   const drawWatermark = () => {
     const watermarkText = 'SAMPLE / DEMO OUTPUT - NOT A REAL APPROVAL';
-    try {
-      doc.saveGraphicsState();
-      const gStateClass =
-        (doc as unknown as { GState?: new (opts: { opacity: number }) => unknown }).GState ||
-        (jsPDF as unknown as { GState?: new (opts: { opacity: number }) => unknown }).GState;
-      if (gStateClass) {
-        (doc as unknown as { setGState: (s: unknown) => void }).setGState(new gStateClass({ opacity: 0.1 }));
-        doc.setTextColor(150, 160, 170);
-      } else {
-        doc.setTextColor(232, 236, 240);
-      }
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(20);
-      // Positioned diagonally across the center-body workspace area so it avoids the top banner, approval box, title block, and footer
-      doc.text(watermarkText, 105, 138, {
-        angle: 35,
-        align: 'center',
-      });
-      doc.restoreGraphicsState();
-    } catch {
-      doc.setFont('Helvetica', 'bold');
-      doc.setFontSize(20);
-      doc.setTextColor(232, 236, 240);
-      doc.text(watermarkText, 105, 138, {
-        angle: 35,
-        align: 'center',
-      });
-    }
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(170, 178, 186);
+    safeText(doc, watermarkText, 105, 278.6, {
+      align: 'center',
+    });
   };
 
   const drawPageFrameAndFooter = (pageNum: number) => {
@@ -555,8 +534,8 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
     ],
     [
       'Est. Unit / Order Quote',
-      `${formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 3)} / unit`,
-      `Total ~ ${formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 0)} (Planning Est.)`,
+      `${formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 2)} per unit`,
+      `Total ${formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 2)} (Planning Est.)`,
     ],
   ];
 
@@ -1143,7 +1122,9 @@ export const generateSpecsPDFChecklist = (specs: PackagingSpecs): { isDraft: boo
     count - (specs.variants || []).slice(0, count).filter((v) => v?.name?.trim().length > 0).length
   );
   const hasErrors = validatePackagingSpecs(specs).some((w) => w.severity === 'error');
-  const approvedCount = (specs.approvals || []).filter((a) => a.status === 'Approved').length;
+  const approvedCount = (specs.approvals || []).filter(
+    (a) => a.status === 'Approved' && Boolean(a.personName?.trim())
+  ).length;
   const isDraft = hasErrors || missingVariants > 0 || approvedCount < 3;
   const suffix = isDraft ? '-draft' : '';
   const filename = `packcraft-${specs.projectId || specs.packagingType}-${specs.packLayout}${suffix}.pdf`;

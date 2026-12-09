@@ -103,9 +103,61 @@ export function exportDielineSVG(specs: PackagingSpecs) {
 export function buildDielineDXFString(specs: PackagingSpecs): string {
   const geom = buildDielineGeometry(specs);
   const entities: string[] = [];
+  const { blankHeightCm, polylines, lines, circles } = geom.dxfEntitiesCm;
+  const toDxfY = (yCm: number) => (blankHeightCm - yCm) * 10;
 
-  // Output DXF in millimeters (real physical scale * 10)
-  geom.dxfEntitiesCm.lines.forEach((l) => {
+  // 1. Cut / outline polylines (includes rounded tuck flap arcs, dust flaps, handle slots)
+  polylines.forEach((poly) => {
+    if (poly.layer === 'CUT' && !specs.showCutLines) return;
+    if (poly.layer === 'CREASE' && !specs.showCreaseLines) return;
+    if (poly.layer === 'PERFORATION' && !specs.tearPerforation) return;
+    if (poly.points.length < 2) return;
+
+    entities.push(
+      [
+        '0',
+        'POLYLINE',
+        '8',
+        poly.layer,
+        '66',
+        '1',
+        '10',
+        '0.0',
+        '20',
+        '0.0',
+        '30',
+        '0.0',
+        '70',
+        poly.closed ? '1' : '0',
+      ].join('\n')
+    );
+
+    poly.points.forEach((pt) => {
+      entities.push(
+        [
+          '0',
+          'VERTEX',
+          '8',
+          poly.layer,
+          '10',
+          formatNum(pt.x * 10, 2),
+          '20',
+          formatNum(toDxfY(pt.y), 2),
+          '30',
+          '0.0',
+        ].join('\n')
+      );
+    });
+
+    entities.push(['0', 'SEQEND', '8', poly.layer].join('\n'));
+  });
+
+  // 2. Straight lines (creases, perforations, standalone cut edges)
+  lines.forEach((l) => {
+    if (l.layer === 'CUT' && !specs.showCutLines) return;
+    if (l.layer === 'CREASE' && !specs.showCreaseLines) return;
+    if (l.layer === 'PERFORATION' && !specs.tearPerforation) return;
+
     entities.push(
       [
         '0',
@@ -115,20 +167,22 @@ export function buildDielineDXFString(specs: PackagingSpecs): string {
         '10',
         formatNum(l.x1 * 10, 2),
         '20',
-        formatNum(l.y1 * 10, 2),
+        formatNum(toDxfY(l.y1), 2),
         '30',
         '0.0',
         '11',
         formatNum(l.x2 * 10, 2),
         '21',
-        formatNum(l.y2 * 10, 2),
+        formatNum(toDxfY(l.y2), 2),
         '31',
         '0.0',
       ].join('\n')
     );
   });
 
-  geom.dxfEntitiesCm.circles.forEach((c) => {
+  // 3. Circles (finger cut holes & all canister footprint grids including 3x3)
+  circles.forEach((c) => {
+    if (c.layer === 'CUT' && !specs.showCutLines) return;
     entities.push(
       [
         '0',
@@ -138,7 +192,7 @@ export function buildDielineDXFString(specs: PackagingSpecs): string {
         '10',
         formatNum(c.cx * 10, 2),
         '20',
-        formatNum(c.cy * 10, 2),
+        formatNum(toDxfY(c.cy), 2),
         '30',
         '0.0',
         '40',
@@ -411,13 +465,20 @@ export async function exportProjectZip(specs: PackagingSpecs) {
   const pngBlob = await renderPreviewImageBlob(specs, 'png');
   zip.file(`${baseName}-preview.png`, pngBlob);
 
+  const humanType =
+    specs.packagingType === 'closed_box_2x2'
+      ? 'Closed Box Carton'
+      : specs.packagingType === 'basket_handle'
+      ? 'Basket Carrier with Handle'
+      : 'Tension Sleeve Wrap';
+
   zip.file(
     'README.txt',
     [
       `PackCraft Studio Export Bundle`,
       `Project: ${specs.projectName} (${specs.projectId})`,
       `Version: ${specs.configVersion}`,
-      `Layout: ${specs.packagingType} / ${specs.packLayout}`,
+      `Structure: ${humanType} / ${specs.packLayout}`,
       `Exported: ${new Date().toISOString()}`,
       ``,
       `Note: PDF specification sheet and cost figures are planning/demonstration outputs.`,

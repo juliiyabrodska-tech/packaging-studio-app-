@@ -278,6 +278,7 @@ export const NUMERIC_FIELD_RULES: Record<string, NumericFieldRule> = {
   wastePercent: { min: 0, max: 25, allowZero: true, label: 'Make-Ready Waste', unit: '%' },
   shippingCost: { min: 0, max: 100000, allowZero: true, label: 'Shipping Cost', unit: 'USD' },
   marginPercent: { min: 0, max: 60, allowZero: true, label: 'Target Margin', unit: '%' },
+  volumeLiters: { min: 0.1, max: 2.0, allowZero: false, label: 'Variant Volume', unit: 'L' },
 };
 
 export function validateNumericInput(fieldName: string, rawValue: string | number): string | null {

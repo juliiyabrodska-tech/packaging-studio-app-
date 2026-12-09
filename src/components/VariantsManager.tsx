@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CanVariant, LAYOUT_CONFIG, PackLayout } from '../types';
-import { formatNum } from '../utils/validation';
+import { formatNum, validateNumericInput } from '../utils/validation';
 import {
   Plus,
   Trash2,
@@ -22,6 +22,7 @@ interface VariantsManagerProps {
   onChangeLayout: (layout: PackLayout) => void;
   onChangeVariants: (variants: CanVariant[]) => void;
   onJumpToArtwork: (variantId?: string) => void;
+  onNumericErrorsChange?: (errors: Record<string, string>) => void;
 }
 
 const COLOR_PRESETS = [
@@ -42,17 +43,68 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
   onChangeLayout,
   onChangeVariants,
   onJumpToArtwork,
+  onNumericErrorsChange,
 }) => {
   const { count } = LAYOUT_CONFIG[packLayout] || LAYOUT_CONFIG['2x2'];
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkVolume, setBulkVolume] = useState<string>('0.5');
+  const [bulkVolumeError, setBulkVolumeError] = useState<string | null>(null);
+  const [volumeDrafts, setVolumeDrafts] = useState<Record<string, string>>({});
+  const [volumeErrors, setVolumeErrors] = useState<Record<string, string>>({});
   const [bulkColor, setBulkColor] = useState<string>('#3C6E78');
   const [csvFeedback, setCsvFeedback] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const activeIds = new Set(variants.map((v) => v.id));
+    setVolumeDrafts((prev) => {
+      const next: Record<string, string> = {};
+      variants.forEach((v) => {
+        next[v.id] = prev[v.id] !== undefined ? prev[v.id] : String(v.volumeLiters);
+      });
+      return next;
+    });
+    setVolumeErrors((prev) => {
+      const next: Record<string, string> = {};
+      Object.keys(prev).forEach((id) => {
+        const msg = prev[id];
+        if (activeIds.has(id) && msg) next[id] = msg;
+      });
+      return next;
+    });
+  }, [variants]);
+
+  useEffect(() => {
+    if (!onNumericErrorsChange) return;
+    const namedErrors: Record<string, string> = {};
+    if (bulkVolumeError) {
+      namedErrors['Bulk Volume'] = bulkVolumeError;
+    }
+    variants.forEach((v, idx) => {
+      if (volumeErrors[v.id]) {
+        namedErrors[`Can #${idx + 1} Volume`] = volumeErrors[v.id];
+      }
+    });
+    onNumericErrorsChange(namedErrors);
+  }, [bulkVolumeError, volumeErrors, variants, onNumericErrorsChange]);
+
   const updateVariant = (id: string, patch: Partial<CanVariant>) => {
     onChangeVariants(variants.map((v) => (v.id === id ? { ...v, ...patch } : v)));
+  };
+
+  const handleVolumeChange = (id: string, raw: string) => {
+    setVolumeDrafts((prev) => ({ ...prev, [id]: raw }));
+    const err = validateNumericInput('volumeLiters', raw);
+    setVolumeErrors((prev) => {
+      const next = { ...prev };
+      if (err) next[id] = err;
+      else delete next[id];
+      return next;
+    });
+    if (!err) {
+      updateVariant(id, { volumeLiters: parseFloat(raw) });
+    }
   };
 
   const addVariant = () => {
@@ -143,15 +195,35 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
   };
 
   const applyBulkEdit = () => {
+    const err = validateNumericInput('volumeLiters', bulkVolume);
+    if (err) {
+      setBulkVolumeError(err);
+      return;
+    }
+    setBulkVolumeError(null);
     const targetIds = selectedIds.length > 0 ? selectedIds : variants.map((v) => v.id);
     const parsedVol = parseFloat(bulkVolume);
+    setVolumeDrafts((prev) => {
+      const next = { ...prev };
+      targetIds.forEach((id) => {
+        next[id] = bulkVolume;
+      });
+      return next;
+    });
+    setVolumeErrors((prev) => {
+      const next = { ...prev };
+      targetIds.forEach((id) => {
+        delete next[id];
+      });
+      return next;
+    });
     onChangeVariants(
       variants.map((v) =>
         targetIds.includes(v.id)
           ? {
               ...v,
               colorHex: bulkColor,
-              volumeLiters: Number.isFinite(parsedVol) && parsedVol > 0 ? parsedVol : v.volumeLiters,
+              volumeLiters: parsedVol,
             }
           : v
       )
@@ -236,20 +308,30 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
       {/* Bulk Edit Strip */}
       {variants.length > 0 && (
         <div className="p-3 rounded-sm bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] flex flex-wrap items-end gap-2.5 text-xs">
-          <div className="flex-1 min-w-[90px]">
+          <div className="flex-1 min-w-[110px]">
             <label htmlFor="bulk-volume" className="block text-[11px] text-[#465760] dark:text-[#9AA4A9] mb-1">
-              Bulk Volume (L)
+              Bulk Volume (L, 0.1–2)
             </label>
             <input
               id="bulk-volume"
-              type="number"
-              step="0.05"
-              min="0.1"
-              max="2"
+              type="text"
+              inputMode="decimal"
+              aria-invalid={Boolean(bulkVolumeError)}
               value={bulkVolume}
-              onChange={(e) => setBulkVolume(e.target.value)}
-              className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 text-xs font-mono"
+              onChange={(e) => {
+                const raw = e.target.value;
+                setBulkVolume(raw);
+                setBulkVolumeError(validateNumericInput('volumeLiters', raw));
+              }}
+              className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 text-xs font-mono ${
+                bulkVolumeError ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+              }`}
             />
+            {bulkVolumeError && (
+              <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C]">
+                {bulkVolumeError}
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="bulk-color" className="block text-[11px] text-[#465760] dark:text-[#9AA4A9] mb-1">
@@ -412,17 +494,16 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
                     </label>
                     <input
                       id={`var-vol-${variant.id}`}
-                      type="number"
-                      step="0.05"
-                      min="0.1"
-                      max="2.0"
-                      value={variant.volumeLiters}
-                      onChange={(e) =>
-                        updateVariant(variant.id, {
-                          volumeLiters: parseFloat(e.target.value) || 0.5,
-                        })
-                      }
-                      className="w-full bg-[#F1EEE7] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] text-xs font-mono tabular-nums rounded-sm px-2 py-1.5 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
+                      type="text"
+                      inputMode="decimal"
+                      aria-invalid={Boolean(volumeErrors[variant.id])}
+                      value={volumeDrafts[variant.id] ?? String(variant.volumeLiters)}
+                      onChange={(e) => handleVolumeChange(variant.id, e.target.value)}
+                      className={`w-full bg-[#F1EEE7] dark:bg-[#1E2529] border text-[#1E3340] dark:text-[#E2DED6] text-xs font-mono tabular-nums rounded-sm px-2 py-1.5 focus:border-[#0B2545] ${
+                        volumeErrors[variant.id]
+                          ? 'border-[#B94A3B]'
+                          : 'border-[#B6C4C5] dark:border-[#334045]'
+                      }`}
                     />
                   </div>
                   <div className="col-span-3 flex items-center gap-1.5">
@@ -447,6 +528,11 @@ export const VariantsManager: React.FC<VariantsManagerProps> = ({
                     </button>
                   </div>
                 </div>
+                {volumeErrors[variant.id] && (
+                  <p role="alert" className="text-[11px] text-[#8F372B] dark:text-[#E5A79C] font-medium">
+                    {volumeErrors[variant.id]}
+                  </p>
+                )}
 
                 {isInActivePack && !isAssigned && (
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-[#B6C4C5] dark:border-[#334045] text-[11px]">

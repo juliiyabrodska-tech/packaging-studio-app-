@@ -78,9 +78,11 @@ import {
   formatCurrency,
 } from './utils/costCalculator';
 import {
+  NUMERIC_FIELD_RULES,
   computeAutoDimensions,
   formatNum,
   roundNum,
+  validateNumericInput,
   validatePackagingSpecs,
 } from './utils/validation';
 
@@ -380,6 +382,54 @@ export function App() {
     label: string;
   } | null>(null);
 
+  type NumericFieldKey =
+    | 'canDiameter'
+    | 'canHeight'
+    | 'glueFlapWidth'
+    | 'cartonLength'
+    | 'cartonWidth'
+    | 'cartonHeight'
+    | 'bleedMm'
+    | 'toleranceMm'
+    | 'perforationPitchMm'
+    | 'thicknessMm'
+    | 'orderQuantity';
+
+  const extractNumericDrafts = (s: PackagingSpecs): Record<NumericFieldKey, string> => ({
+    canDiameter: String(s.canDiameter),
+    canHeight: String(s.canHeight),
+    glueFlapWidth: String(s.glueFlapWidth),
+    cartonLength: String(roundNum(s.cartonLength, 2)),
+    cartonWidth: String(roundNum(s.cartonWidth, 2)),
+    cartonHeight: String(roundNum(s.cartonHeight, 2)),
+    bleedMm: String(s.bleedMm),
+    toleranceMm: String(s.toleranceMm),
+    perforationPitchMm: String(s.perforationPitchMm),
+    thicknessMm: String(s.thicknessMm),
+    orderQuantity: String(s.costSettings.orderQuantity),
+  });
+
+  const EMPTY_EDITED_STAGES: Record<WorkflowStep, boolean> = {
+    project: false,
+    structure: false,
+    materials: false,
+    artwork: false,
+    variants: false,
+    preview: false,
+    export: false,
+  };
+
+  const [editedStages, setEditedStages] = useState<Record<WorkflowStep, boolean>>(EMPTY_EDITED_STAGES);
+  const markStageEdited = (stage: WorkflowStep) => {
+    setEditedStages((prev) => (prev[stage] ? prev : { ...prev, [stage]: true }));
+  };
+
+  const [numericDrafts, setNumericDrafts] = useState<Record<NumericFieldKey, string>>(() =>
+    extractNumericDrafts(specs)
+  );
+  const [numericErrors, setNumericErrors] = useState<Partial<Record<NumericFieldKey, string>>>({});
+  const [variantNumericErrors, setVariantNumericErrors] = useState<Record<string, string>>({});
+
   const [showSaveAsModal, setShowSaveAsModal] = useState(false);
   const [saveAsName, setSaveAsName] = useState('');
   const [showResetModal, setShowResetModal] = useState(false);
@@ -439,6 +489,68 @@ export function App() {
     });
   };
 
+  useEffect(() => {
+    if (!isOverrideEnabled) {
+      setNumericDrafts((prev) => ({
+        ...prev,
+        cartonLength: String(roundNum(specs.cartonLength, 2)),
+        cartonWidth: String(roundNum(specs.cartonWidth, 2)),
+        cartonHeight: String(roundNum(specs.cartonHeight, 2)),
+      }));
+      setNumericErrors((prev) => {
+        if (!prev.cartonLength && !prev.cartonWidth && !prev.cartonHeight) return prev;
+        const next = { ...prev };
+        delete next.cartonLength;
+        delete next.cartonWidth;
+        delete next.cartonHeight;
+        return next;
+      });
+    }
+  }, [isOverrideEnabled, specs.cartonLength, specs.cartonWidth, specs.cartonHeight]);
+
+  const handleNumericFieldChange = (
+    field: NumericFieldKey,
+    rawValue: string,
+    stage: WorkflowStep
+  ) => {
+    markStageEdited(stage);
+    setNumericDrafts((prev) => ({ ...prev, [field]: rawValue }));
+    const err = validateNumericInput(field, rawValue);
+    setNumericErrors((prev) => {
+      const next = { ...prev };
+      if (err) {
+        next[field] = err;
+      } else {
+        delete next[field];
+      }
+      return next;
+    });
+    if (!err) {
+      const parsed = parseFloat(rawValue.trim());
+      if (field === 'orderQuantity') {
+        const qty = parseInt(rawValue.trim(), 10);
+        applySpecsUpdate((p) => ({
+          ...p,
+          costSettings: { ...p.costSettings, orderQuantity: qty },
+        }));
+      } else if (field === 'thicknessMm') {
+        const val = roundNum(parsed, 2);
+        applySpecsUpdate((p) => ({
+          ...p,
+          thicknessMm: val,
+          materialThickness: `${formatNum(val, 2)} mm`,
+        }));
+      } else {
+        const decimals = field === 'bleedMm' || field === 'toleranceMm' || field === 'perforationPitchMm' ? 1 : 2;
+        const val = roundNum(parsed, decimals);
+        applySpecsUpdate((p) => ({
+          ...p,
+          [field]: val,
+        }));
+      }
+    }
+  };
+
   const bumpConfigVersion = () => {
     applySpecsUpdate((prev) => {
       const parts = (prev.configVersion || 'v1.0').replace('v', '').split('.');
@@ -462,7 +574,8 @@ export function App() {
     showToast('Configuration version bumped.');
   };
 
-  const handleLayoutChange = (layout: PackLayout) => {
+  const handleLayoutChange = (layout: PackLayout, stage: WorkflowStep = 'project') => {
+    markStageEdited(stage);
     const { count: required } = LAYOUT_CONFIG[layout] || LAYOUT_CONFIG['2x2'];
     const MUTED_SLOT_COLORS = [
       '#9E4756',
@@ -500,6 +613,7 @@ export function App() {
     id: ApprovalEntry['id'],
     patch: Partial<ApprovalEntry>
   ) => {
+    markStageEdited('export');
     applySpecsUpdate((prev) => {
       const nextApprovals = prev.approvals.map((item) => {
         if (item.id !== id) return item;
@@ -524,9 +638,33 @@ export function App() {
     });
   };
 
+  const STRUCTURE_NUMERIC_FIELDS: NumericFieldKey[] = [
+    'canDiameter',
+    'canHeight',
+    'glueFlapWidth',
+    'cartonLength',
+    'cartonWidth',
+    'cartonHeight',
+    'bleedMm',
+    'toleranceMm',
+    'perforationPitchMm',
+  ];
+  const MATERIALS_NUMERIC_FIELDS: NumericFieldKey[] = ['thicknessMm', 'orderQuantity'];
+
+  const structureFieldErrors = STRUCTURE_NUMERIC_FIELDS.filter((k) => Boolean(numericErrors[k]));
+  const materialsFieldErrors = MATERIALS_NUMERIC_FIELDS.filter((k) => Boolean(numericErrors[k]));
+  const variantFieldErrorKeys = Object.keys(variantNumericErrors);
+
+  const invalidNumericLabels: string[] = [
+    ...structureFieldErrors.map((k) => NUMERIC_FIELD_RULES[k].label),
+    ...materialsFieldErrors.map((k) => NUMERIC_FIELD_RULES[k].label),
+    ...variantFieldErrorKeys,
+  ];
+  const hasNumericErrors = invalidNumericLabels.length > 0;
+
   const warnings = useMemo(() => validatePackagingSpecs(specs), [specs]);
   const errorWarnings = useMemo(() => warnings.filter((w) => w.severity === 'error'), [warnings]);
-  const cost = useMemo(() => calculateCostBreakdown(specs), [specs]);
+  const cost = useMemo(() => (hasNumericErrors ? null : calculateCostBreakdown(specs)), [specs, hasNumericErrors]);
   const presetComparison = useMemo(() => buildPresetComparison(specs), [specs]);
 
   const requiredCount = LAYOUT_CONFIG[specs.packLayout]?.count ?? 4;
@@ -551,9 +689,16 @@ export function App() {
         : '3/3 local records saved'
       : `${recordedApprovalsCount}/3 recorded locally`;
 
-  const isProductionReady = isGeometryValid && allVariantsAssigned && allApprovalsRecorded;
+  const canExportPDF = allApprovalsRecorded && !hasNumericErrors && isGeometryValid;
+  const pdfLockReason = hasNumericErrors
+    ? `Invalid field(s): ${invalidNumericLabels.join(', ')}`
+    : !isGeometryValid
+    ? errorWarnings[0]?.title || 'Blocking geometry error'
+    : `Requires 3/3 approvals with reviewer names (${recordedApprovalsCount}/3 recorded)`;
+
+  const isProductionReady = isGeometryValid && allVariantsAssigned && allApprovalsRecorded && !hasNumericErrors;
   const missingApprovals = specs.approvals.filter((a) => a.status !== 'Approved' || !a.personName?.trim());
-  const displayProjectName = formatProjectTitleForLayout(specs.projectName, specs.packLayout);
+  const displayProjectName = specs.projectName;
 
   const handleUndo = () => {
     if (undoStack.length === 0) return;
@@ -561,6 +706,8 @@ export function App() {
     setRedoStack((r) => [specs, ...r.slice(0, 24)]);
     setUndoStack((u) => u.slice(0, -1));
     setSpecs(previous);
+    setNumericDrafts(extractNumericDrafts(previous));
+    setNumericErrors({});
     showToast('Reverted last change.');
   };
 
@@ -570,6 +717,8 @@ export function App() {
     setUndoStack((u) => [...u.slice(-24), specs]);
     setRedoStack((r) => r.slice(1));
     setSpecs(next);
+    setNumericDrafts(extractNumericDrafts(next));
+    setNumericErrors({});
     showToast('Restored undone change.');
   };
 
@@ -578,6 +727,18 @@ export function App() {
     const cfg = getPresetConfig(pendingPreset);
     setPresetUndoSnapshot({ specs, label: cfg.label });
     setIsOverrideEnabled(false);
+
+    const nextSpecsBase: PackagingSpecs = {
+      ...specs,
+      ...cfg.patch,
+      variants: specs.variants.map((v, idx) => ({
+        ...v,
+        name: cfg.variantNames[idx] ?? v.name,
+        colorHex: cfg.variantColors[idx] ?? v.colorHex,
+      })),
+    };
+    setNumericDrafts(extractNumericDrafts(nextSpecsBase));
+    setNumericErrors({});
 
     applySpecsUpdate(
       (prev) => {
@@ -609,11 +770,25 @@ export function App() {
   const handleUndoPreset = () => {
     if (!presetUndoSnapshot) return;
     setSpecs(presetUndoSnapshot.specs);
+    setNumericDrafts(extractNumericDrafts(presetUndoSnapshot.specs));
+    setNumericErrors({});
     setPresetUndoSnapshot(null);
     showToast('Restored state before preset.');
   };
 
+  const blockIfInvalidFields = (): boolean => {
+    if (hasNumericErrors) {
+      showToast(`Export blocked. Fix invalid field(s): ${invalidNumericLabels.join(', ')}`, 'error');
+      return true;
+    }
+    return false;
+  };
+
   const handleExportPDF = () => {
+    if (!canExportPDF) {
+      showToast(`PDF export locked: ${pdfLockReason}`, 'error');
+      return;
+    }
     try {
       const doc = createSpecsPDFDocument(specs);
       const pdfBlob = doc.output('blob');
@@ -633,6 +808,7 @@ export function App() {
   };
 
   const handleExportSVG = () => {
+    if (blockIfInvalidFields()) return;
     try {
       exportDielineSVG(specs);
       showToast('Exported 2D CAD Dieline SVG.');
@@ -642,6 +818,7 @@ export function App() {
   };
 
   const handleExportDXF = () => {
+    if (blockIfInvalidFields()) return;
     try {
       exportDielineDXF(specs);
       showToast('Exported CAD DXF dieline (metric mm).');
@@ -651,6 +828,7 @@ export function App() {
   };
 
   const handleExportCSV = () => {
+    if (blockIfInvalidFields()) return;
     try {
       exportSpecsToCSV(specs);
       showToast('Exported Bill of Materials CSV.');
@@ -660,6 +838,7 @@ export function App() {
   };
 
   const handleExportJSON = () => {
+    if (blockIfInvalidFields()) return;
     try {
       exportProjectJSON(specs);
       showToast('Exported project state JSON.');
@@ -669,6 +848,7 @@ export function App() {
   };
 
   const handleExportPreviewImage = async (format: 'png' | 'jpeg') => {
+    if (blockIfInvalidFields()) return;
     try {
       await exportPreviewImage(specs, format);
       showToast(`Exported 3D assembly preview snapshot (${format.toUpperCase()}).`);
@@ -678,6 +858,10 @@ export function App() {
   };
 
   const handleZipBundle = async () => {
+    if (!canExportPDF) {
+      showToast(`Bundle export blocked: ${pdfLockReason}`, 'error');
+      return;
+    }
     setIsZipExporting(true);
     try {
       await exportProjectZip(specs);
@@ -691,6 +875,10 @@ export function App() {
 
   const handleNewProject = () => {
     setSpecs(INITIAL_SPECS);
+    setNumericDrafts(extractNumericDrafts(INITIAL_SPECS));
+    setNumericErrors({});
+    setVariantNumericErrors({});
+    setEditedStages(EMPTY_EDITED_STAGES);
     setUndoStack([]);
     setRedoStack([]);
     showToast('Created new project workspace.');
@@ -699,6 +887,7 @@ export function App() {
   const handleSaveProjectAs = () => {
     const name = saveAsName.trim();
     if (!name) return;
+    markStageEdited('project');
     const pid = `PC-${new Date().getFullYear()}-${Math.floor(10 + Math.random() * 90)}X`;
     applySpecsUpdate((prev) => ({
       ...prev,
@@ -721,6 +910,10 @@ export function App() {
         const parsed = JSON.parse(text);
         const sanitized = sanitizeLoadedSpecs(parsed);
         setSpecs(sanitized);
+        setNumericDrafts(extractNumericDrafts(sanitized));
+        setNumericErrors({});
+        setVariantNumericErrors({});
+        setEditedStages((prev) => ({ ...prev, project: true }));
         setUndoStack([]);
         setRedoStack([]);
         showToast('Successfully imported project specification JSON.');
@@ -770,13 +963,13 @@ export function App() {
     : 'Not yet saved';
 
   const stepDoneMap: Record<WorkflowStep, boolean> = {
-    project: Boolean(displayProjectName.trim() && specs.projectId.trim()),
-    structure: isGeometryValid,
-    materials: Boolean(specs.outerMaterial && specs.materialWeight),
-    artwork: Boolean(specs.boxArtwork || specs.variants.some((v) => v.artwork)),
-    variants: allVariantsAssigned,
-    preview: true,
-    export: isProductionReady,
+    project: editedStages.project && Boolean(displayProjectName.trim() && specs.projectId.trim()),
+    structure: editedStages.structure && isGeometryValid && structureFieldErrors.length === 0,
+    materials: editedStages.materials && Boolean(specs.outerMaterial && specs.materialWeight.trim()) && materialsFieldErrors.length === 0,
+    artwork: editedStages.artwork,
+    variants: editedStages.variants && allVariantsAssigned && variantFieldErrorKeys.length === 0,
+    preview: editedStages.preview,
+    export: editedStages.export && canExportPDF,
   };
 
   const renderStepContent = (stepId: WorkflowStep) => {
@@ -789,7 +982,10 @@ export function App() {
             </p>
             <button
               type="button"
-              onClick={bumpConfigVersion}
+              onClick={() => {
+                markStageEdited('project');
+                bumpConfigVersion();
+              }}
               className="px-2.5 py-1 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] dark:hover:border-[#3DDC97] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] shrink-0 cursor-pointer transition-colors"
               title="Increment configuration version"
             >
@@ -807,6 +1003,7 @@ export function App() {
                 type="text"
                 value={specs.projectName}
                 onChange={(e) => {
+                  markStageEdited('project');
                   const val = e.target.value;
                   applySpecsUpdate((p) => ({ ...p, projectName: val }));
                 }}
@@ -823,7 +1020,10 @@ export function App() {
                   id="input-project-id"
                   type="text"
                   value={specs.projectId}
-                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, projectId: e.target.value }))}
+                  onChange={(e) => {
+                    markStageEdited('project');
+                    applySpecsUpdate((p) => ({ ...p, projectId: e.target.value }));
+                  }}
                   className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
                 />
               </div>
@@ -835,7 +1035,7 @@ export function App() {
                 <select
                   id="select-pack-layout"
                   value={specs.packLayout}
-                  onChange={(e) => handleLayoutChange(e.target.value as PackLayout)}
+                  onChange={(e) => handleLayoutChange(e.target.value as PackLayout, 'project')}
                   className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
                 >
                   {Object.entries(LAYOUT_CONFIG).map(([key, meta]) => (
@@ -854,12 +1054,13 @@ export function App() {
               <select
                 id="select-packaging-type"
                 value={specs.packagingType}
-                onChange={(e) =>
+                onChange={(e) => {
+                  markStageEdited('project');
                   applySpecsUpdate((p) => ({
                     ...p,
                     packagingType: e.target.value as PackagingType,
-                  }))
-                }
+                  }));
+                }}
                 className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
               >
                 <option value="closed_box_2x2">Closed Box Carton with Tuck Flaps</option>
@@ -910,8 +1111,11 @@ export function App() {
               />
               <button
                 type="button"
+                disabled={hasNumericErrors}
                 onClick={handleExportJSON}
-                className="px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className={`px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 ${
+                  hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+                }`}
               >
                 <Download className="w-3.5 h-3.5 text-[#0B2545]" />
                 <span>Export JSON</span>
@@ -935,6 +1139,7 @@ export function App() {
                 type="checkbox"
                 checked={isOverrideEnabled}
                 onChange={(e) => {
+                  markStageEdited('structure');
                   const nextManual = e.target.checked;
                   setIsOverrideEnabled(nextManual);
                   if (!nextManual) {
@@ -955,19 +1160,20 @@ export function App() {
               </label>
               <input
                 id="input-can-diameter"
-                type="number"
-                step="0.01"
-                min="3"
-                max="15"
-                value={specs.canDiameter}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    canDiameter: roundNum(parseFloat(e.target.value) || 6.63, 2),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.canDiameter)}
+                value={numericDrafts.canDiameter}
+                onChange={(e) => handleNumericFieldChange('canDiameter', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.canDiameter ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.canDiameter && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.canDiameter}
+                </p>
+              )}
             </div>
 
             <div>
@@ -976,19 +1182,20 @@ export function App() {
               </label>
               <input
                 id="input-can-height"
-                type="number"
-                step="0.1"
-                min="6"
-                max="30"
-                value={specs.canHeight}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    canHeight: roundNum(parseFloat(e.target.value) || 16.8, 2),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.canHeight)}
+                value={numericDrafts.canHeight}
+                onChange={(e) => handleNumericFieldChange('canHeight', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.canHeight ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.canHeight && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.canHeight}
+                </p>
+              )}
             </div>
 
             <div>
@@ -997,19 +1204,20 @@ export function App() {
               </label>
               <input
                 id="input-glue-flap"
-                type="number"
-                step="0.1"
-                min="0.5"
-                max="6"
-                value={specs.glueFlapWidth}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    glueFlapWidth: roundNum(parseFloat(e.target.value) || 1.6, 2),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.glueFlapWidth)}
+                value={numericDrafts.glueFlapWidth}
+                onChange={(e) => handleNumericFieldChange('glueFlapWidth', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.glueFlapWidth ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.glueFlapWidth && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.glueFlapWidth}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1018,22 +1226,25 @@ export function App() {
               </label>
               <input
                 id="input-carton-length"
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 disabled={!isOverrideEnabled}
-                value={roundNum(specs.cartonLength, 2)}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    cartonLength: roundNum(parseFloat(e.target.value) || 1, 2),
-                  }))
-                }
+                aria-invalid={Boolean(numericErrors.cartonLength)}
+                value={numericDrafts.cartonLength}
+                onChange={(e) => handleNumericFieldChange('cartonLength', e.target.value, 'structure')}
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
-                  isOverrideEnabled
-                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
-                    : 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                  !isOverrideEnabled
+                    ? 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                    : numericErrors.cartonLength
+                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B94A3B] text-[#1E3340] dark:text-[#E2DED6]'
+                    : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
                 }`}
               />
+              {numericErrors.cartonLength && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.cartonLength}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1042,22 +1253,25 @@ export function App() {
               </label>
               <input
                 id="input-carton-width"
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 disabled={!isOverrideEnabled}
-                value={roundNum(specs.cartonWidth, 2)}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    cartonWidth: roundNum(parseFloat(e.target.value) || 1, 2),
-                  }))
-                }
+                aria-invalid={Boolean(numericErrors.cartonWidth)}
+                value={numericDrafts.cartonWidth}
+                onChange={(e) => handleNumericFieldChange('cartonWidth', e.target.value, 'structure')}
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
-                  isOverrideEnabled
-                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
-                    : 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                  !isOverrideEnabled
+                    ? 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                    : numericErrors.cartonWidth
+                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B94A3B] text-[#1E3340] dark:text-[#E2DED6]'
+                    : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
                 }`}
               />
+              {numericErrors.cartonWidth && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.cartonWidth}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1066,22 +1280,25 @@ export function App() {
               </label>
               <input
                 id="input-carton-height"
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 disabled={!isOverrideEnabled}
-                value={roundNum(specs.cartonHeight, 2)}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    cartonHeight: roundNum(parseFloat(e.target.value) || 1, 2),
-                  }))
-                }
+                aria-invalid={Boolean(numericErrors.cartonHeight)}
+                value={numericDrafts.cartonHeight}
+                onChange={(e) => handleNumericFieldChange('cartonHeight', e.target.value, 'structure')}
                 className={`w-full border text-xs font-mono tabular-nums rounded-sm px-2.5 py-1.5 ${
-                  isOverrideEnabled
-                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
-                    : 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                  !isOverrideEnabled
+                    ? 'bg-[#E4DED3] dark:bg-[#151A1D] border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] cursor-not-allowed'
+                    : numericErrors.cartonHeight
+                    ? 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B94A3B] text-[#1E3340] dark:text-[#E2DED6]'
+                    : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6]'
                 }`}
               />
+              {numericErrors.cartonHeight && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.cartonHeight}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1090,19 +1307,20 @@ export function App() {
               </label>
               <input
                 id="input-bleed-mm"
-                type="number"
-                step="0.5"
-                min="0"
-                max="15"
-                value={specs.bleedMm}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    bleedMm: roundNum(parseFloat(e.target.value) || 0, 1),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.bleedMm)}
+                value={numericDrafts.bleedMm}
+                onChange={(e) => handleNumericFieldChange('bleedMm', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.bleedMm ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.bleedMm && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.bleedMm}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1111,19 +1329,20 @@ export function App() {
               </label>
               <input
                 id="input-tolerance-mm"
-                type="number"
-                step="0.5"
-                min="0"
-                max="12"
-                value={specs.toleranceMm}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    toleranceMm: roundNum(parseFloat(e.target.value) || 0, 1),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.toleranceMm)}
+                value={numericDrafts.toleranceMm}
+                onChange={(e) => handleNumericFieldChange('toleranceMm', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.toleranceMm ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.toleranceMm && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.toleranceMm}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1132,19 +1351,20 @@ export function App() {
               </label>
               <input
                 id="input-perf-pitch"
-                type="number"
-                step="1"
-                min="1"
-                max="12"
-                value={specs.perforationPitchMm}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    perforationPitchMm: roundNum(parseFloat(e.target.value) || 4, 1),
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.perforationPitchMm)}
+                value={numericDrafts.perforationPitchMm}
+                onChange={(e) => handleNumericFieldChange('perforationPitchMm', e.target.value, 'structure')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                  numericErrors.perforationPitchMm ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.perforationPitchMm && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.perforationPitchMm}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1155,7 +1375,10 @@ export function App() {
                 id="cb-cut-lines"
                 type="checkbox"
                 checked={specs.showCutLines}
-                onChange={(e) => applySpecsUpdate((p) => ({ ...p, showCutLines: e.target.checked }))}
+                onChange={(e) => {
+                  markStageEdited('structure');
+                  applySpecsUpdate((p) => ({ ...p, showCutLines: e.target.checked }));
+                }}
                 className="accent-[#0B2545] dark:accent-[#3DDC97]"
               />
               <span>Show Cut Lines</span>
@@ -1165,7 +1388,10 @@ export function App() {
                 id="cb-crease-lines"
                 type="checkbox"
                 checked={specs.showCreaseLines}
-                onChange={(e) => applySpecsUpdate((p) => ({ ...p, showCreaseLines: e.target.checked }))}
+                onChange={(e) => {
+                  markStageEdited('structure');
+                  applySpecsUpdate((p) => ({ ...p, showCreaseLines: e.target.checked }));
+                }}
                 className="accent-[#3DDC97]"
               />
               <span>Show Crease Lines</span>
@@ -1182,7 +1408,10 @@ export function App() {
                 <input
                   type="checkbox"
                   checked={specs.reinforcedBottom}
-                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, reinforcedBottom: e.target.checked }))}
+                  onChange={(e) => {
+                    markStageEdited('structure');
+                    applySpecsUpdate((p) => ({ ...p, reinforcedBottom: e.target.checked }));
+                  }}
                   className="accent-[#0B2545]"
                 />
                 <span>Reinforced Base</span>
@@ -1191,7 +1420,10 @@ export function App() {
                 <input
                   type="checkbox"
                   checked={specs.fingerHoles}
-                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, fingerHoles: e.target.checked }))}
+                  onChange={(e) => {
+                    markStageEdited('structure');
+                    applySpecsUpdate((p) => ({ ...p, fingerHoles: e.target.checked }));
+                  }}
                   className="accent-[#0B2545]"
                 />
                 <span>Carry Finger Holes</span>
@@ -1200,7 +1432,10 @@ export function App() {
                 <input
                   type="checkbox"
                   checked={specs.flavorDividers}
-                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, flavorDividers: e.target.checked }))}
+                  onChange={(e) => {
+                    markStageEdited('structure');
+                    applySpecsUpdate((p) => ({ ...p, flavorDividers: e.target.checked }));
+                  }}
                   className="accent-[#0B2545]"
                 />
                 <span>Internal Dividers</span>
@@ -1209,7 +1444,10 @@ export function App() {
                 <input
                   type="checkbox"
                   checked={specs.moistureBarrier}
-                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, moistureBarrier: e.target.checked }))}
+                  onChange={(e) => {
+                    markStageEdited('structure');
+                    applySpecsUpdate((p) => ({ ...p, moistureBarrier: e.target.checked }));
+                  }}
                   className="accent-[#0B2545]"
                 />
                 <span>Moisture Barrier</span>
@@ -1225,7 +1463,10 @@ export function App() {
               id="input-engineering-notes"
               rows={3}
               value={specs.notes}
-              onChange={(e) => applySpecsUpdate((p) => ({ ...p, notes: e.target.value }))}
+              onChange={(e) => {
+                markStageEdited('structure');
+                applySpecsUpdate((p) => ({ ...p, notes: e.target.value }));
+              }}
               className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm p-2 focus:border-[#0B2545]"
             />
           </div>
@@ -1251,15 +1492,23 @@ export function App() {
                   <button
                     key={swatch.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      markStageEdited('materials');
+                      const nextCal = parseFloat(swatch.spec.split('·')[1].replace(/[^\d.]/g, '')) || 0.58;
+                      setNumericDrafts((prev) => ({ ...prev, thicknessMm: String(nextCal) }));
+                      setNumericErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.thicknessMm;
+                        return next;
+                      });
                       applySpecsUpdate((p) => ({
                         ...p,
                         outerMaterial: swatch.id,
                         materialWeight: swatch.spec.split('·')[0].trim(),
                         materialThickness: swatch.spec.split('·')[1].trim(),
-                        thicknessMm: parseFloat(swatch.spec.split('·')[1].replace(/[^\d.]/g, '')) || 0.58,
-                      }))
-                    }
+                        thicknessMm: nextCal,
+                      }));
+                    }}
                     className={`p-2.5 rounded-sm border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
                       isActive
                         ? 'bg-[#0B2545] text-white border-[#0B2545] dark:bg-[#0B2545] dark:border-[#3DDC97]'
@@ -1291,7 +1540,10 @@ export function App() {
                 id="input-material-weight"
                 type="text"
                 value={specs.materialWeight}
-                onChange={(e) => applySpecsUpdate((p) => ({ ...p, materialWeight: e.target.value }))}
+                onChange={(e) => {
+                  markStageEdited('materials');
+                  applySpecsUpdate((p) => ({ ...p, materialWeight: e.target.value }));
+                }}
                 className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
               />
             </div>
@@ -1302,21 +1554,20 @@ export function App() {
               </label>
               <input
                 id="input-material-thickness"
-                type="number"
-                step="0.02"
-                min="0.25"
-                max="1.5"
-                value={specs.thicknessMm}
-                onChange={(e) => {
-                  const val = roundNum(parseFloat(e.target.value) || 0.58, 2);
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    thicknessMm: val,
-                    materialThickness: `${formatNum(val, 2)} mm`,
-                  }));
-                }}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
+                type="text"
+                inputMode="decimal"
+                aria-invalid={Boolean(numericErrors.thicknessMm)}
+                value={numericDrafts.thicknessMm}
+                onChange={(e) => handleNumericFieldChange('thicknessMm', e.target.value, 'materials')}
+                className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 ${
+                  numericErrors.thicknessMm ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                }`}
               />
+              {numericErrors.thicknessMm && (
+                <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                  {numericErrors.thicknessMm}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1326,12 +1577,13 @@ export function App() {
               <select
                 id="select-printing-method"
                 value={specs.printingMethod}
-                onChange={(e) =>
+                onChange={(e) => {
+                  markStageEdited('materials');
                   applySpecsUpdate((p) => ({
                     ...p,
                     printingMethod: e.target.value as PackagingSpecs['printingMethod'],
-                  }))
-                }
+                  }));
+                }}
                 className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
               >
                 <option value="offset">Litho Offset (High Detail)</option>
@@ -1353,9 +1605,10 @@ export function App() {
                 min="1"
                 max="8"
                 value={specs.colorsCount}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({ ...p, colorsCount: parseInt(e.target.value, 10) || 4 }))
-                }
+                onChange={(e) => {
+                  markStageEdited('materials');
+                  applySpecsUpdate((p) => ({ ...p, colorsCount: parseInt(e.target.value, 10) || 4 }));
+                }}
                 className="w-full accent-[#0B2545] dark:accent-[#3DDC97]"
               />
             </div>
@@ -1379,21 +1632,20 @@ export function App() {
                 </label>
                 <input
                   id="input-order-qty"
-                  type="number"
-                  min="100"
-                  step="100"
-                  value={specs.costSettings.orderQuantity}
-                  onChange={(e) =>
-                    applySpecsUpdate((p) => ({
-                      ...p,
-                      costSettings: {
-                        ...p.costSettings,
-                        orderQuantity: Math.max(1, parseInt(e.target.value, 10) || 1000),
-                      },
-                    }))
-                  }
-                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
+                  type="text"
+                  inputMode="numeric"
+                  aria-invalid={Boolean(numericErrors.orderQuantity)}
+                  value={numericDrafts.orderQuantity}
+                  onChange={(e) => handleNumericFieldChange('orderQuantity', e.target.value, 'materials')}
+                  className={`w-full bg-[#F8F6F1] dark:bg-[#252E33] border text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5 ${
+                    numericErrors.orderQuantity ? 'border-[#B94A3B]' : 'border-[#B6C4C5] dark:border-[#334045]'
+                  }`}
                 />
+                {numericErrors.orderQuantity && (
+                  <p role="alert" className="mt-1 text-[11px] text-[#8F372B] dark:text-[#E5A79C] leading-snug">
+                    {numericErrors.orderQuantity}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1403,12 +1655,13 @@ export function App() {
                 <select
                   id="select-currency"
                   value={specs.costSettings.currency}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    markStageEdited('materials');
                     applySpecsUpdate((p) => ({
                       ...p,
                       costSettings: { ...p.costSettings, currency: e.target.value as CurrencyCode },
-                    }))
-                  }
+                    }));
+                  }}
                   className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
                 >
                   {Object.entries(CURRENCY_RATES).map(([code, meta]) => (
@@ -1419,6 +1672,27 @@ export function App() {
                 </select>
               </div>
             </div>
+
+            {hasNumericErrors || !cost ? (
+              <div role="alert" className="p-3 rounded-sm bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border border-[#B94A3B]/55 text-xs text-[#8F372B] dark:text-[#E5A79C]">
+                <strong>Cost calculation blocked:</strong> Fix invalid numeric field(s): {invalidNumericLabels.join(', ')}.
+              </div>
+            ) : (
+              <div className="p-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <div className="text-[11px] text-[#5D6E76] dark:text-[#9AA4A9]">Est. Unit Quote</div>
+                  <div className="font-mono font-bold text-[#0B2545] dark:text-[#3DDC97] tabular-nums">
+                    {formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 2)} / unit
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5D6E76] dark:text-[#9AA4A9]">Est. Order Total</div>
+                  <div className="font-mono font-bold text-[#1E3340] dark:text-[#E2DED6] tabular-nums">
+                    {formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 2)}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       );
@@ -1428,9 +1702,18 @@ export function App() {
       return (
         <ArtworkManager
           specs={specs}
-          onUpdateSpecs={applySpecsUpdate}
-          selectedTargetId={selectedArtworkTargetId}
-          onSelectTargetId={setSelectedArtworkTargetId}
+          initialTargetId={selectedArtworkTargetId}
+          onUpdateBoxArtwork={(art) => {
+            markStageEdited('artwork');
+            applySpecsUpdate((p) => ({ ...p, boxArtwork: art }));
+          }}
+          onUpdateVariantArtwork={(variantId, art) => {
+            markStageEdited('artwork');
+            applySpecsUpdate((p) => ({
+              ...p,
+              variants: p.variants.map((v) => (v.id === variantId ? { ...v, artwork: art } : v)),
+            }));
+          }}
         />
       );
     }
@@ -1438,10 +1721,22 @@ export function App() {
     if (stepId === 'variants') {
       return (
         <VariantsManager
-          specs={specs}
-          onUpdateSpecs={applySpecsUpdate}
+          packLayout={specs.packLayout}
+          variants={specs.variants}
           focusedVariantId={focusedVariantId}
-          onFocusVariantId={setFocusedVariantId}
+          onChangeLayout={(layout) => {
+            markStageEdited('variants');
+            handleLayoutChange(layout, 'variants');
+          }}
+          onChangeVariants={(nextVariants) => {
+            markStageEdited('variants');
+            applySpecsUpdate((p) => ({ ...p, variants: nextVariants }));
+          }}
+          onJumpToArtwork={(variantId) => {
+            if (variantId) setSelectedArtworkTargetId(variantId);
+            goToStep('artwork');
+          }}
+          onNumericErrorsChange={setVariantNumericErrors}
         />
       );
     }
@@ -1456,7 +1751,10 @@ export function App() {
           <div className="flex items-center gap-1 p-1 bg-[#F8F6F1] dark:bg-[#1E2529] rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
             <button
               type="button"
-              onClick={() => setActiveViewport('3d_prev')}
+              onClick={() => {
+                markStageEdited('preview');
+                setActiveViewport('3d_prev');
+              }}
               className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
                 activeViewport === '3d_prev'
                   ? 'bg-[#0B2545] text-white dark:bg-[#0B2545] dark:text-white shadow-xs font-semibold'
@@ -1467,7 +1765,10 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveViewport('2d_dieline')}
+              onClick={() => {
+                markStageEdited('preview');
+                setActiveViewport('2d_dieline');
+              }}
               className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
                 activeViewport === '2d_dieline'
                   ? 'bg-[#0B2545] text-white dark:bg-[#0B2545] dark:text-white shadow-xs font-semibold'
@@ -1480,7 +1781,10 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => goToStep('export')}
+            onClick={() => {
+              markStageEdited('preview');
+              goToStep('export');
+            }}
             className="w-full py-2.5 px-4 rounded-sm bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <span>Continue to Sign-Off & Export</span>
@@ -1493,19 +1797,19 @@ export function App() {
     // stepId === 'export'
     return (
       <div className="space-y-4">
-        <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1.5">
           <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
             Local approval draft saved in browser · No external identity verification.
           </p>
-          <span
-            className={`font-mono text-[11px] shrink-0 ${
+          <div
+            className={`font-mono text-[11px] leading-snug ${
               allApprovalsRecorded
                 ? 'text-[#235747] dark:text-[#3DDC97] font-semibold'
                 : 'text-[#5D6E76] dark:text-[#9AA4A9]'
             }`}
           >
             {localApprovalSummaryLabelText}
-          </span>
+          </div>
         </div>
 
         {/* Local Approval Draft Notice */}
@@ -1597,8 +1901,21 @@ export function App() {
           })}
         </div>
 
+        {/* Numeric Validation Blocking Banner inside Stage 07 */}
+        {hasNumericErrors && (
+          <div role="alert" className="bg-[#F4E3DF] dark:bg-[#B94A3B]/20 border border-[#B94A3B] rounded-sm p-3 flex items-start gap-2.5 text-xs text-[#8F372B] dark:text-[#E5A79C]">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold">All Exports Blocked · Invalid Numeric Field(s)</div>
+              <p className="mt-0.5">
+                Please fix invalid value(s) in: <strong>{invalidNumericLabels.join(', ')}</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Export Readiness Notice */}
-        {!allApprovalsRecorded ? (
+        {!canExportPDF ? (
           <div className="bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border border-[#B94A3B]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
             <Lock className="w-4 h-4 text-[#8F372B] dark:text-[#E5A79C] shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -1606,7 +1923,7 @@ export function App() {
                 PDF Export Locked · {recordedApprovalsCount}/3 local approvals recorded with reviewer names
               </div>
               <p className="text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
-                Complete reviewer names for all 3 sign-off roles (BOM Manager, Finance Lead, Marketing Lead) to unlock PDF generation.
+                {pdfLockReason}
               </p>
             </div>
           </div>
@@ -1628,17 +1945,17 @@ export function App() {
         <button
           id="btn-export-pdf"
           type="button"
-          disabled={!allApprovalsRecorded}
+          disabled={!canExportPDF}
           onClick={handleExportPDF}
           className={`w-full py-2.5 px-4 rounded-sm text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-            allApprovalsRecorded
+            canExportPDF
               ? 'bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-white cursor-pointer'
               : 'bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] opacity-85 cursor-not-allowed'
           }`}
         >
           <FileDown className="w-4 h-4" />
           <span>
-            {allApprovalsRecorded ? 'Download Specification PDF (2 Pages)' : 'PDF Locked (Requires 3 Sign-Off Names)'}
+            {canExportPDF ? 'Download Specification PDF (2 Pages)' : `PDF Locked (${pdfLockReason})`}
           </span>
         </button>
 
@@ -1647,8 +1964,11 @@ export function App() {
           <button
             id="btn-export-svg"
             type="button"
+            disabled={hasNumericErrors}
             onClick={handleExportSVG}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <Download className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
             <span>2D SVG Blueprint</span>
@@ -1657,8 +1977,11 @@ export function App() {
           <button
             id="btn-export-dxf"
             type="button"
+            disabled={hasNumericErrors}
             onClick={handleExportDXF}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <FileCode className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF]" />
             <span>DXF CAD</span>
@@ -1667,8 +1990,11 @@ export function App() {
           <button
             id="btn-export-csv"
             type="button"
+            disabled={hasNumericErrors}
             onClick={handleExportCSV}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <Table className="w-3.5 h-3.5 text-[#2E6F5B]" />
             <span>BOM CSV</span>
@@ -1676,8 +2002,11 @@ export function App() {
 
           <button
             type="button"
+            disabled={hasNumericErrors}
             onClick={() => handleExportPreviewImage('png')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <FileImage className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
             <span>PNG Preview</span>
@@ -1685,8 +2014,11 @@ export function App() {
 
           <button
             type="button"
+            disabled={hasNumericErrors}
             onClick={() => handleExportPreviewImage('jpeg')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <FileImage className="w-3.5 h-3.5 text-[#5D6E76]" />
             <span>JPG Preview</span>
@@ -1694,8 +2026,11 @@ export function App() {
 
           <button
             type="button"
+            disabled={hasNumericErrors}
             onClick={handleExportJSON}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className={`py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 transition-colors ${
+              hasNumericErrors ? 'opacity-50 cursor-not-allowed' : 'hover:border-[#0B2545] cursor-pointer'
+            }`}
           >
             <FileJson className="w-3.5 h-3.5 text-[#5D6E76]" />
             <span>Project JSON</span>
@@ -1706,7 +2041,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#E4DED3] dark:bg-[#151A1D] text-[#1E3340] dark:text-[#E2DED6] flex flex-col font-sans antialiased pb-14 lg:pb-0">
+    <div className="min-h-screen bg-[#E4DED3] dark:bg-[#151A1D] text-[#1E3340] dark:text-[#E2DED6] flex flex-col font-sans antialiased pb-20 lg:pb-0">
       {/* WORKBENCH TOP HEADER BAR */}
       <header className="border-b border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#1E2529] px-4 md:px-5 py-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1814,9 +2149,24 @@ export function App() {
         </div>
       </header>
 
-      {/* FEEDBACK NOTICES */}
-      {(presetUndoSnapshot || statusToast) && (
+      {/* FEEDBACK NOTICES & GLOBAL NUMERIC VALIDATION BLOCKING BANNER */}
+      {(presetUndoSnapshot || statusToast || hasNumericErrors) && (
         <div className="border-b border-[#B6C4C5] dark:border-[#334045] bg-[#E4DED3] dark:bg-[#151A1D] px-4 md:px-5 py-2 space-y-2">
+          {hasNumericErrors && (
+            <div
+              id="numeric-blocking-banner"
+              role="alert"
+              className="flex items-center justify-between gap-3 bg-[#F4E3DF] text-[#8F372B] border border-[#B94A3B]/60 rounded-sm px-3.5 py-2 text-xs font-medium"
+            >
+              <span className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  Exports & cost calculation blocked due to invalid numeric field(s):{' '}
+                  <strong>{invalidNumericLabels.join(', ')}</strong>
+                </span>
+              </span>
+            </div>
+          )}
           {presetUndoSnapshot && (
             <div className="flex items-center justify-between gap-3 bg-[#0B2545] text-white rounded-sm px-3.5 py-2 text-xs">
               <span>Applied <strong>{presetUndoSnapshot.label}</strong> preset.</span>
@@ -2071,14 +2421,35 @@ export function App() {
           {/* 3. RIGHT CONTEXTUAL PROPERTIES INSPECTOR */}
           <aside
             aria-label="Contextual properties inspector"
-            className="w-full lg:w-[370px] xl:w-[410px] shrink-0 bg-[#F1EEE7] dark:bg-[#1A2125] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden flex flex-col justify-between"
+            className="w-full lg:w-[400px] xl:w-[430px] shrink-0 bg-[#F1EEE7] dark:bg-[#1A2125] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden flex flex-col justify-between"
           >
-            <div className="hidden lg:flex flex-col flex-1 min-h-0">
-              <div className="px-4 py-2.5 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between">
+            {/* Mobile stage switcher strip */}
+            <div className="flex lg:hidden items-center gap-1 overflow-x-auto no-scrollbar px-3 py-2 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045]">
+              {WORKFLOW_STEPS.map((step) => {
+                const isCurrent = activeStep === step.id;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => goToStep(step.id)}
+                    className={`px-2.5 py-1 rounded-sm text-[11px] font-mono whitespace-nowrap shrink-0 border cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[#0B2545] text-white border-[#0B2545] font-semibold'
+                        : 'bg-[#F1EEE7] dark:bg-[#252E33] text-[#1E3340] dark:text-[#E2DED6] border-[#B6C4C5] dark:border-[#334045]'
+                    }`}
+                  >
+                    {step.num}. {step.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col flex-1 min-h-0">
+              <div className="px-4 py-2.5 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
                   {currentStepMeta.editorialTitle}
                 </h2>
-                <span className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9]">
+                <span className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] shrink-0">
                   Inspector
                 </span>
               </div>
@@ -2143,8 +2514,8 @@ export function App() {
         }}
         auditLog={specs.auditLog}
         onExportPDF={handleExportPDF}
-        canExportPDF={isGeometryValid && allApprovalsRecorded}
-        exportLockReason={!isGeometryValid ? 'Blocking geometry error' : recordedApprovalsCount < 3 ? `${recordedApprovalsCount}/3 local approvals recorded (missing reviewer name)` : 'Variants missing'}
+        canExportPDF={canExportPDF}
+        exportLockReason={pdfLockReason}
         onOpenAbout={() => setActiveTab('about')}
       />
 

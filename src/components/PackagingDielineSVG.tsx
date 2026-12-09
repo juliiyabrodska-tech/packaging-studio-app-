@@ -25,7 +25,9 @@ export const PackagingDielineSVG: React.FC<SVGProps> = ({ specs, theme = 'light'
 
   const geom = buildDielineGeometry(specs);
   const { count } = LAYOUT_CONFIG[specs.packLayout] || LAYOUT_CONFIG['2x2'];
-  const approvedCount = specs.approvals.filter((a) => a.status === 'Approved').length;
+  const approvedCount = specs.approvals.filter(
+    (a) => a.status === 'Approved' && Boolean(a.personName?.trim())
+  ).length;
   const hasIncompleteReviewerDetails = specs.approvals.some(
     (a) => !a.personName?.trim() || !a.date?.trim() || !a.comment?.trim()
   );
