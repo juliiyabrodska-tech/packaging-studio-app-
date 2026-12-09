@@ -15,82 +15,122 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function buildDielineSVGString(specs: PackagingSpecs): string {
   const geom = buildDielineGeometry(specs);
-  const { includeCropMarks, includeBleed, includeRegistrationMarks } = specs.exportOptions;
+  const {
+    includeCropMarks = true,
+    includeBleed = true,
+    includeRegistrationMarks = true,
+  } = specs.exportOptions || {};
+  const { blankHeightCm, polylines, lines, circles } = geom.dxfEntitiesCm;
 
-  const linesXml = geom.lines
+  // Export SVG in 1:1 metric millimeters directly from the same dxfEntitiesCm source as DXF
+  const marginMm = 28;
+  const blankWidthMm = geom.totalWidthCm * 10;
+  const blankHeightMm = blankHeightCm * 10;
+  const svgWidthMm = blankWidthMm + marginMm * 2;
+  const svgHeightMm = blankHeightMm + marginMm * 2;
+  const bleedMm = specs.bleedMm || 3;
+
+  const toSvgX = (xCm: number) => formatNum(marginMm + xCm * 10, 2);
+  const toSvgY = (yCm: number) => formatNum(marginMm + yCm * 10, 2);
+
+  const polylinesXml = polylines
+    .map((poly) => {
+      if (poly.layer === 'CUT' && !specs.showCutLines) return '';
+      if (poly.layer === 'CREASE' && !specs.showCreaseLines) return '';
+      if (poly.layer === 'PERFORATION' && !specs.tearPerforation) return '';
+      if (poly.points.length < 2) return '';
+      const stroke =
+        poly.layer === 'CREASE' ? '#9BA7B0' : poly.layer === 'PERFORATION' ? '#C28A45' : '#4FA3A5';
+      const strokeW = poly.layer === 'CUT' ? '0.6' : '0.45';
+      const dash =
+        poly.layer === 'CREASE'
+          ? 'stroke-dasharray="3 2"'
+          : poly.layer === 'PERFORATION'
+          ? `stroke-dasharray="${formatNum(specs.perforationPitchMm, 2)} ${formatNum(specs.perforationPitchMm, 2)}"`
+          : '';
+      const d =
+        poly.points
+          .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${toSvgX(pt.x)},${toSvgY(pt.y)}`)
+          .join(' ') + (poly.closed ? ' Z' : '');
+      return `<path d="${d}" stroke="${stroke}" stroke-width="${strokeW}" fill="none" ${dash} />`;
+    })
+    .filter(Boolean)
+    .join('\n  ');
+
+  const linesXml = lines
     .map((l) => {
+      if (l.layer === 'CUT' && !specs.showCutLines) return '';
       if (l.layer === 'CREASE' && !specs.showCreaseLines) return '';
       if (l.layer === 'PERFORATION' && !specs.tearPerforation) return '';
       const stroke = l.layer === 'CREASE' ? '#9BA7B0' : l.layer === 'PERFORATION' ? '#C28A45' : '#4FA3A5';
-      const dash = l.layer === 'CREASE' ? '6 4' : l.layer === 'PERFORATION' ? `${specs.perforationPitchMm} ${specs.perforationPitchMm}` : '';
-      return `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="${stroke}" stroke-width="1.2" ${dash ? `stroke-dasharray="${dash}"` : ''} />`;
+      const strokeW = l.layer === 'CUT' ? '0.6' : '0.45';
+      const dash =
+        l.layer === 'CREASE'
+          ? '3 2'
+          : l.layer === 'PERFORATION'
+          ? `${formatNum(specs.perforationPitchMm, 2)} ${formatNum(specs.perforationPitchMm, 2)}`
+          : '';
+      return `<line x1="${toSvgX(l.x1)}" y1="${toSvgY(l.y1)}" x2="${toSvgX(l.x2)}" y2="${toSvgY(l.y2)}" stroke="${stroke}" stroke-width="${strokeW}" ${dash ? `stroke-dasharray="${dash}"` : ''} />`;
     })
+    .filter(Boolean)
     .join('\n  ');
 
-  const pathsXml = specs.showCutLines
-    ? geom.paths
-        .map((p) => `<path d="${p.d}" stroke="#4FA3A5" stroke-width="1.5" fill="none" />`)
-        .join('\n  ')
-    : '';
-
-  const circlesXml = geom.circles
+  const circlesXml = circles
     .map((c) => {
+      if (c.layer === 'CUT' && !specs.showCutLines) return '';
       const stroke = c.layer === 'CUT' ? '#4FA3A5' : '#9BA7B0';
-      const dash = c.layer === 'CAN_FOOTPRINT' ? '3 4' : '';
-      return `<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}" stroke="${stroke}" stroke-width="1" fill="none" ${dash ? `stroke-dasharray="${dash}"` : ''} />`;
+      const strokeW = c.layer === 'CUT' ? '0.6' : '0.38';
+      const dash = c.layer === 'CAN_FOOTPRINT' ? '2 2' : '';
+      return `<circle cx="${toSvgX(c.cx)}" cy="${toSvgY(c.cy)}" r="${formatNum(c.r * 10, 2)}" stroke="${stroke}" stroke-width="${strokeW}" fill="none" ${dash ? `stroke-dasharray="${dash}"` : ''} />`;
     })
+    .filter(Boolean)
     .join('\n  ');
 
   const bleedXml = includeBleed
-    ? `<rect x="${geom.bleedRect.x}" y="${geom.bleedRect.y}" width="${geom.bleedRect.width}" height="${geom.bleedRect.height}" fill="none" stroke="#C28A45" stroke-width="0.8" stroke-dasharray="4 3" />`
+    ? `<rect x="${formatNum(marginMm - bleedMm, 2)}" y="${formatNum(marginMm - bleedMm, 2)}" width="${formatNum(blankWidthMm + bleedMm * 2, 2)}" height="${formatNum(blankHeightMm + bleedMm * 2, 2)}" fill="none" stroke="#C28A45" stroke-width="0.35" stroke-dasharray="2.5 1.5" />`
     : '';
 
+  const regOffset = 10;
   const regXml = includeRegistrationMarks
-    ? `<g stroke="#9BA7B0" stroke-width="0.7" fill="none">
-        <circle cx="24" cy="24" r="7" /><line x1="24" y1="12" x2="24" y2="36" /><line x1="12" y1="24" x2="36" y2="24" />
-        <circle cx="776" cy="24" r="7" /><line x1="776" y1="12" x2="776" y2="36" /><line x1="764" y1="24" x2="788" y2="24" />
-        <circle cx="24" cy="476" r="7" /><line x1="24" y1="464" x2="24" y2="488" /><line x1="12" y1="476" x2="36" y2="476" />
-        <circle cx="776" cy="476" r="7" /><line x1="776" y1="464" x2="776" y2="488" /><line x1="764" y1="476" x2="788" y2="476" />
+    ? `<g stroke="#9BA7B0" stroke-width="0.3" fill="none">
+        <circle cx="${regOffset}" cy="${regOffset}" r="3.5" /><line x1="${regOffset}" y1="${regOffset - 5}" x2="${regOffset}" y2="${regOffset + 5}" /><line x1="${regOffset - 5}" y1="${regOffset}" x2="${regOffset + 5}" y2="${regOffset}" />
+        <circle cx="${formatNum(svgWidthMm - regOffset, 2)}" cy="${regOffset}" r="3.5" /><line x1="${formatNum(svgWidthMm - regOffset, 2)}" y1="${regOffset - 5}" x2="${formatNum(svgWidthMm - regOffset, 2)}" y2="${regOffset + 5}" /><line x1="${formatNum(svgWidthMm - regOffset - 5, 2)}" y1="${regOffset}" x2="${formatNum(svgWidthMm - regOffset + 5, 2)}" y2="${regOffset}" />
+        <circle cx="${regOffset}" cy="${formatNum(svgHeightMm - regOffset, 2)}" r="3.5" /><line x1="${regOffset}" y1="${formatNum(svgHeightMm - regOffset - 5, 2)}" x2="${regOffset}" y2="${formatNum(svgHeightMm - regOffset + 5, 2)}" /><line x1="${regOffset - 5}" y1="${formatNum(svgHeightMm - regOffset, 2)}" x2="${regOffset + 5}" y2="${formatNum(svgHeightMm - regOffset, 2)}" />
+        <circle cx="${formatNum(svgWidthMm - regOffset, 2)}" cy="${formatNum(svgHeightMm - regOffset, 2)}" r="3.5" /><line x1="${formatNum(svgWidthMm - regOffset, 2)}" y1="${formatNum(svgHeightMm - regOffset - 5, 2)}" x2="${formatNum(svgWidthMm - regOffset, 2)}" y2="${formatNum(svgHeightMm - regOffset + 5, 2)}" /><line x1="${formatNum(svgWidthMm - regOffset - 5, 2)}" y1="${formatNum(svgHeightMm - regOffset, 2)}" x2="${formatNum(svgWidthMm - regOffset + 5, 2)}" y2="${formatNum(svgHeightMm - regOffset, 2)}" />
       </g>`
     : '';
 
   const cropXml = includeCropMarks
-    ? `<g stroke="#D7DDE2" stroke-width="0.8">
-        <line x1="8" y1="16" x2="18" y2="16" /><line x1="16" y1="8" x2="16" y2="18" />
-        <line x1="782" y1="16" x2="792" y2="16" /><line x1="784" y1="8" x2="784" y2="18" />
-        <line x1="8" y1="484" x2="18" y2="484" /><line x1="16" y1="482" x2="16" y2="492" />
-        <line x1="782" y1="484" x2="792" y2="484" /><line x1="784" y1="482" x2="784" y2="492" />
+    ? `<g stroke="#D7DDE2" stroke-width="0.35">
+        <line x1="4" y1="6" x2="9" y2="6" /><line x1="6" y1="4" x2="6" y2="9" />
+        <line x1="${formatNum(svgWidthMm - 9, 2)}" y1="6" x2="${formatNum(svgWidthMm - 4, 2)}" y2="6" /><line x1="${formatNum(svgWidthMm - 6, 2)}" y1="4" x2="${formatNum(svgWidthMm - 6, 2)}" y2="9" />
+        <line x1="4" y1="${formatNum(svgHeightMm - 6, 2)}" x2="9" y2="${formatNum(svgHeightMm - 6, 2)}" /><line x1="6" y1="${formatNum(svgHeightMm - 9, 2)}" x2="6" y2="${formatNum(svgHeightMm - 4, 2)}" />
+        <line x1="${formatNum(svgWidthMm - 9, 2)}" y1="${formatNum(svgHeightMm - 6, 2)}" x2="${formatNum(svgWidthMm - 4, 2)}" y2="${formatNum(svgHeightMm - 6, 2)}" /><line x1="${formatNum(svgWidthMm - 6, 2)}" y1="${formatNum(svgHeightMm - 9, 2)}" x2="${formatNum(svgWidthMm - 6, 2)}" y2="${formatNum(svgHeightMm - 4, 2)}" />
       </g>`
     : '';
 
-  const labelsXml = geom.panelLabels
-    .map((lb) => `<text x="${lb.x}" y="${lb.y}" fill="#9BA7B0" font-size="10" font-family="monospace" text-anchor="middle">${lb.text}</text>`)
-    .join('\n  ');
-
-  const dimsXml = geom.dimensions
-    .map(
-      (d) =>
-        `<g>
-          <line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#D7DDE2" stroke-width="0.8" />
-          <text x="${(d.x1 + d.x2) / 2}" y="${(d.y1 + d.y2) / 2 - 5}" fill="#D7DDE2" font-size="10" font-family="monospace" text-anchor="middle">${d.label}</text>
-        </g>`
-    )
-    .join('\n  ');
+  const headerTitle = escapeXml(`${geom.title} - ${specs.projectName} (${specs.configVersion}) | 1:1 mm`);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
-  <rect width="800" height="500" fill="#11161C" />
-  <text x="40" y="28" fill="#D7DDE2" font-family="sans-serif" font-size="12" font-weight="600">${geom.title} — ${specs.projectName} (${specs.configVersion})</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="${formatNum(svgWidthMm, 2)}mm" height="${formatNum(svgHeightMm, 2)}mm" viewBox="0 0 ${formatNum(svgWidthMm, 2)} ${formatNum(svgHeightMm, 2)}" preserveAspectRatio="xMidYMid meet">
+  <rect width="${formatNum(svgWidthMm, 2)}" height="${formatNum(svgHeightMm, 2)}" fill="#11161C" />
+  <text x="${marginMm}" y="14" fill="#D7DDE2" font-family="sans-serif" font-size="6.5" font-weight="600">${headerTitle}</text>
   ${regXml}
   ${cropXml}
   ${bleedXml}
   ${linesXml}
-  ${pathsXml}
+  ${polylinesXml}
   ${circlesXml}
-  ${labelsXml}
-  ${dimsXml}
 </svg>`;
 }
 

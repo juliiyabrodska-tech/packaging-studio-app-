@@ -446,7 +446,7 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
   safeText(doc, 'Local Approval Draft:', 12, currentY);
 
   const hasIncompleteReviewerDetails = (approvals || []).slice(0, 3).some(
-    (a) => !a.personName?.trim() || !a.date?.trim() || !a.comment?.trim()
+    (a) => !a.personName?.trim() || !a.date?.trim() || a.status === 'Pending'
   );
 
   const approvalSummaryText =
@@ -685,7 +685,7 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
     safeText(doc, entry.role, colX, signY + 14.5);
 
     const isComplete = Boolean(
-      entry.personName?.trim() && entry.date?.trim() && entry.comment?.trim()
+      entry.personName?.trim() && entry.date?.trim() && entry.status !== 'Pending'
     );
     doc.setFontSize(6.4);
     if (entry.status === 'Approved') {

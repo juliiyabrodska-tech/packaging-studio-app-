@@ -29,13 +29,13 @@ export const PackagingDielineSVG: React.FC<SVGProps> = ({ specs, theme = 'light'
     (a) => a.status === 'Approved' && Boolean(a.personName?.trim())
   ).length;
   const hasIncompleteReviewerDetails = specs.approvals.some(
-    (a) => !a.personName?.trim() || !a.date?.trim() || !a.comment?.trim()
+    (a) => !a.personName?.trim() || !a.date?.trim() || a.status === 'Pending'
   );
   const dielineApprovalLabel =
-    approvedCount === 3
-      ? hasIncompleteReviewerDetails
-        ? '3/3 saved · details incomplete'
-        : '3 of 3 recorded locally'
+    !hasIncompleteReviewerDetails && approvedCount === 3
+      ? '3 of 3 recorded locally'
+      : hasIncompleteReviewerDetails
+      ? `${approvedCount}/3 saved · details incomplete`
       : `${approvedCount} of 3 recorded locally`;
 
   const isDark = theme === 'dark';
@@ -184,6 +184,7 @@ export const PackagingDielineSVG: React.FC<SVGProps> = ({ specs, theme = 'light'
         <svg
           id="dieline-pdf-svg"
           viewBox="0 0 800 500"
+          preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`2D packaging dieline blueprint for ${geom.title}, ${formatNum(specs.cartonLength)} by ${formatNum(specs.cartonWidth)} by ${formatNum(specs.cartonHeight)} centimeters`}
           className="w-full h-full max-h-[460px] transition-transform duration-150"

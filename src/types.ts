@@ -288,8 +288,7 @@ export function syncLegacyFields(specs: PackagingSpecs): PackagingSpecs {
 export function getLocalApprovalSummaryLabel(entry: ApprovalEntry): string {
   const hasAllDetails = Boolean(
     entry.personName?.trim() &&
-    entry.date?.trim() &&
-    entry.comment?.trim()
+    entry.date?.trim()
   );
   if (entry.status === 'Approved') {
     return hasAllDetails ? 'RECORDED LOCALLY' : 'RECORDED LOCALLY · DETAILS INCOMPLETE';

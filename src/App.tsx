@@ -680,14 +680,14 @@ export function App() {
   const allApprovalsRecorded = recordedApprovalsCount === 3;
 
   const hasIncompleteReviewerDetails = specs.approvals.some(
-    (a) => !a.personName?.trim() || !a.date?.trim() || !a.comment?.trim()
+    (a) => !a.personName?.trim() || !a.date?.trim() || a.status === 'Pending'
   );
   const localApprovalSummaryLabelText =
-    recordedApprovalsCount === 3
-      ? hasIncompleteReviewerDetails
-        ? '3/3 local records saved · reviewer details incomplete'
-        : '3/3 local records saved'
-      : `${recordedApprovalsCount}/3 recorded locally`;
+    !hasIncompleteReviewerDetails && recordedApprovalsCount === 3
+      ? '3/3 local records saved'
+      : hasIncompleteReviewerDetails
+      ? `${recordedApprovalsCount}/3 local records saved · reviewer details incomplete`
+      : `${recordedApprovalsCount}/3 local records saved`;
 
   const canExportPDF = allApprovalsRecorded && !hasNumericErrors && isGeometryValid;
   const pdfLockReason = hasNumericErrors
