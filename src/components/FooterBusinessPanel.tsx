@@ -10,6 +10,8 @@ import {
   Info,
   Settings,
   Terminal,
+  FileDown,
+  BookOpen,
 } from 'lucide-react';
 import { AuditLogEntry } from '../types';
 
@@ -21,6 +23,10 @@ interface FooterBusinessPanelProps {
   socialLink: string;
   onChangeSocialLink: (val: string) => void;
   auditLog: AuditLogEntry[];
+  onExportPDF: () => void;
+  canExportPDF: boolean;
+  exportLockReason: string;
+  onOpenAbout: () => void;
 }
 
 export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
@@ -31,6 +37,10 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
   socialLink,
   onChangeSocialLink,
   auditLog,
+  onExportPDF,
+  canExportPDF,
+  exportLockReason,
+  onOpenAbout,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showBmcConfig, setShowBmcConfig] = useState(false);
@@ -44,19 +54,39 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
       ? bmcUsername
       : `https://www.buymeacoffee.com/${bmcUsername}`
     : '';
-  const isMono = bmcUsername.toLowerCase().includes('mono');
 
   return (
     <div className="border-t border-[#B6C4C5] dark:border-[#334045] bg-[#EAE4D9] dark:bg-[#192024] text-[#1E3340] dark:text-[#E2DED6]">
       <div className="px-4 md:px-6 py-3 space-y-3">
-        {/* Compact Project & Technical Status Strip */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs text-[#465760] dark:text-[#9AA4A9]">
-          <div className="flex items-start md:items-center gap-2">
-            <Info className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF] shrink-0 mt-0.5 md:mt-0" />
-            <span>
-              <span className="font-semibold text-[#1E3340] dark:text-[#E2DED6]">Production Notes:</span>{' '}
-              2D unfolded dielines, 3D assembly views, and BOM estimates compute client-side from canister geometry and folding board tolerances. Project data stays in browser storage.
-            </span>
+        {/* Compact Project & Technical Status Strip with Footer PDF Spec Button */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs text-[#334155] dark:text-[#9AA4A9]">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onExportPDF}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors ${
+                canExportPDF
+                  ? 'bg-[#0B2545] text-white hover:bg-[#133863] cursor-pointer shadow-xs'
+                  : 'bg-[#B6C4C5]/40 text-[#465760] dark:text-[#9AA4A9] cursor-pointer border border-[#B6C4C5]'
+              }`}
+              title={canExportPDF ? 'Generate Production PDF Specification' : exportLockReason}
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#3DDC97]" />
+              <span>PDF Spec</span>
+            </button>
+            {!canExportPDF && (
+              <span className="text-[11px] text-[#8F372B] dark:text-[#E5A79C] font-medium" role="status">
+                Locked: {exportLockReason}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0B2545] transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
+              <span>About Studio</span>
+            </button>
           </div>
 
           <button
@@ -64,13 +94,13 @@ export const FooterBusinessPanel: React.FC<FooterBusinessPanelProps> = ({
             onClick={() => setIsOpen(!isOpen)}
             aria-expanded={isOpen}
             aria-controls="footer-business-drawer"
-            className="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#1E2529] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#1E2529] hover:border-[#0B2545] dark:hover:border-[#3DDC97] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] transition-colors shrink-0 cursor-pointer"
           >
             <span>Business, Support & Settings</span>
             {isOpen ? (
-              <ChevronUp className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
+              <ChevronUp className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
             ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-[#465760] dark:text-[#9AA4A9]" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#334155] dark:text-[#9AA4A9]" />
             )}
           </button>
         </div>

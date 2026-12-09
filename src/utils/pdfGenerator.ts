@@ -282,7 +282,7 @@ export function createSpecsPDFDocument(specs: PackagingSpecs): jsPDF {
   const activeVariants = (variants || []).slice(0, count);
   const assignedCount = activeVariants.filter((v) => v?.name?.trim().length > 0).length;
   const missingVariants = Math.max(0, count - assignedCount);
-  const approvedCount = (approvals || []).filter((a) => a.status === 'Approved').length;
+  const approvedCount = (approvals || []).filter((a) => a.status === 'Approved' && Boolean(a.personName?.trim())).length;
   const isGeometryValid = errorWarnings.length === 0;
   const isProductionReady = isGeometryValid && missingVariants === 0 && approvedCount === 3;
 

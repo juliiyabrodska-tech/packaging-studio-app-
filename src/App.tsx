@@ -4,24 +4,31 @@ import {
   Archive,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  Briefcase,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
+  ExternalLink,
   FileCode,
   FileDown,
   FileImage,
   FileJson,
   FilePlus2,
   FolderOpen,
+  Info,
   Layers,
   Lock,
+  Mail,
   Moon,
   Redo2,
   RotateCcw,
   Save,
+  Send,
+  Settings,
   ShieldCheck,
   Sliders,
   Sun,
@@ -56,7 +63,7 @@ import { CansAssortmentPreview } from './components/CansAssortmentPreview';
 import { ArtworkManager } from './components/ArtworkManager';
 import { VariantsManager } from './components/VariantsManager';
 import { FooterBusinessPanel } from './components/FooterBusinessPanel';
-import { generateSpecsPDFChecklist, exportSpecsToCSV } from './utils/pdfGenerator';
+import { generateSpecsPDFChecklist, exportSpecsToCSV, createSpecsPDFDocument } from './utils/pdfGenerator';
 import {
   exportDielineDXF,
   exportDielineSVG,
@@ -148,45 +155,17 @@ const FLAVOR_MIGRATION_MAP: Record<string, string> = {
   'Яблучний Сайдкруш': 'Apple Sidecrush',
   'Апельсинова Шипучка': 'Orange Fizz',
   'Класичний Квасний Ель': 'Classic Kvass Ale',
-  'Кава-Кола Бустер': 'Coffee-Fizz Booster',
-  'Кавовий Бум Бустер': 'Coffee-Fizz Booster',
-  'Кавуновий Бум': 'Watermelon Boom',
-  'Ананасовий Сплеск': 'Pineapple Splash',
-  'Імбирна Кола Крісп': 'Ginger Fizz Crisp',
-  'Імбирний Крісп': 'Ginger Fizz Crisp',
-  'Cherry-Cola Classic': 'Cherry Berry Classic',
-  'Cherry-Fizz Classic': 'Cherry Berry Classic',
-  'Coffee-Cola Booster': 'Coffee-Fizz Booster',
-  'Ginger Cola Crisp': 'Ginger Fizz Crisp',
 };
 
 const NOTES_MIGRATION_MAP: Record<string, string> = {
-  'Преміальний набір з софт-тач покриттям і тисненням під літній фестиваль.':
-    'Premium set with soft-touch coating and embossing for the summer festival.',
-  'Преміальний набір з софт-тач покриттям і тисненням під літній фестиваль':
-    'Premium set with soft-touch coating and embossing for the summer festival.',
-  'Екологічна серія без покриття пластиком на суровому крафті.':
-    'Eco series without plastic coating, on raw unbleached Kraft board.',
-  'Екологічна серія без покриття пластиком на суровому крафті':
-    'Eco series without plastic coating, on raw unbleached Kraft board.',
-  'Легка промо-упаковка стяжка (бандаж) для першого знайомства в супермаркетах.':
-    'Lightweight promo sleeve wrap for store introductions.',
-  'Легка промо-упаковка стяжка (бандаж) для першого знайомства в супермаркетах':
+  'Промо-упаковка для презентації літньої лінійки напоїв у торгових мережах. Матова ламінація, висічені отвори для пальців.':
     'Lightweight promo sleeve wrap for store introductions.',
 };
 
-function migrateLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
+function sanitizeLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
   const merged: PackagingSpecs = {
     ...INITIAL_SPECS,
     ...raw,
-    costSettings: {
-      ...INITIAL_SPECS.costSettings,
-      ...(raw.costSettings || {}),
-    },
-    exportOptions: {
-      ...INITIAL_SPECS.exportOptions,
-      ...(raw.exportOptions || {}),
-    },
   };
 
   const cleanFlavor = (val: string | undefined, fallback: string) => {
@@ -263,141 +242,134 @@ function migrateLoadedSpecs(raw: Partial<PackagingSpecs>): PackagingSpecs {
     thicknessMm: roundNum(thicknessNum, 2),
     variants,
     approvals,
-    auditLog: Array.isArray(raw.auditLog) && raw.auditLog.length > 0 ? raw.auditLog : INITIAL_SPECS.auditLog,
     notes: cleanNotes,
   });
 }
 
-function getPresetConfig(preset: PresetKey): {
+function getPresetConfig(key: PresetKey): {
   label: string;
   patch: Partial<PackagingSpecs>;
   variantNames: string[];
   variantColors: string[];
 } {
-  if (preset === 'premium_gloss') {
-    return {
-      label: 'Premium Gloss',
-      variantNames: [
-        'Cherry Berry Classic',
-        'Mad Lime-Mint',
-        'Forest Berries Zero',
-        'Caribbean Spicy Orange',
-      ],
-      variantColors: ['#9E4756', '#3F7D6A', '#4E4B7A', '#B97A3D'],
-      patch: {
-        packagingType: 'closed_box_2x2',
-        outerMaterial: 'solid_sulfate',
-        materialWeight: '400 g/m²',
-        materialThickness: '0.62 mm',
-        thicknessMm: 0.62,
-        printingMethod: 'offset',
-        colorsCount: 6,
-        coatingOption: 'soft_touch',
-        reinforcedBottom: true,
-        fingerHoles: true,
-        flavorDividers: true,
-        notes: 'Premium set with soft-touch coating and embossing for retail multipack distribution.',
-      },
-    };
+  switch (key) {
+    case 'premium_gloss':
+      return {
+        label: 'Premium Gloss',
+        patch: {
+          packagingType: 'closed_box_2x2',
+          outerMaterial: 'solid_sulfate',
+          materialWeight: '400 g/m²',
+          materialThickness: '0.62 mm',
+          thicknessMm: 0.62,
+          printingMethod: 'offset',
+          coatingOption: 'gloss',
+          colorsCount: 6,
+          glueFlapWidth: 1.8,
+          bleedMm: 3.0,
+          toleranceMm: 2.0,
+          reinforcedBottom: true,
+          fingerHoles: true,
+          flavorDividers: true,
+          moistureBarrier: true,
+          tearPerforation: true,
+        },
+        variantNames: ['Imperial Reserve', 'Velvet Gold Stout', 'Crystal Ion Tonic', 'Midnight Botanical'],
+        variantColors: ['#1A2E3B', '#D4AF37', '#4EA3AD', '#0B2545'],
+      };
+    case 'kraft_eco':
+      return {
+        label: 'Kraft Eco',
+        patch: {
+          packagingType: 'basket_handle',
+          outerMaterial: 'pure_kraft',
+          materialWeight: '380 g/m²',
+          materialThickness: '0.58 mm',
+          thicknessMm: 0.58,
+          printingMethod: 'flexo',
+          coatingOption: 'matte',
+          colorsCount: 2,
+          glueFlapWidth: 1.5,
+          bleedMm: 2.5,
+          toleranceMm: 2.5,
+          reinforcedBottom: true,
+          fingerHoles: true,
+          flavorDividers: false,
+          moistureBarrier: false,
+          tearPerforation: true,
+        },
+        variantNames: ['Organic Honey Ale', 'Wild Blackberry Root', 'Ginger Botanical Brew', 'Heritage Cider'],
+        variantColors: ['#C99B6B', '#8F372B', '#3F7D6A', '#754D22'],
+      };
+    case 'sleeve_promo':
+      return {
+        label: 'Sleeve Promo',
+        patch: {
+          packagingType: 'sleeve_pack',
+          outerMaterial: 'recyclable_gd2',
+          materialWeight: '320 g/m²',
+          materialThickness: '0.45 mm',
+          thicknessMm: 0.45,
+          printingMethod: 'digital',
+          coatingOption: 'soft_touch',
+          colorsCount: 4,
+          glueFlapWidth: 1.4,
+          bleedMm: 2.0,
+          toleranceMm: 1.5,
+          reinforcedBottom: false,
+          fingerHoles: false,
+          flavorDividers: false,
+          moistureBarrier: false,
+          tearPerforation: true,
+        },
+        variantNames: ['Summer Fizz Zero', 'Citrus Splash Mint', 'Berry Breeze Tonic', 'Tropical Cascade'],
+        variantColors: ['#3DDC97', '#E5A79C', '#89ACBF', '#B97A3D'],
+      };
   }
-  if (preset === 'kraft_eco') {
-    return {
-      label: 'Kraft Eco',
-      variantNames: [
-        'Wild Raspberry Sugar Free',
-        'Apple Sidecrush',
-        'Orange Fizz',
-        'Classic Kvass Ale',
-      ],
-      variantColors: ['#964E5C', '#5A7247', '#B97A3D', '#6E5A4F'],
-      patch: {
-        packagingType: 'basket_handle',
-        outerMaterial: 'pure_kraft',
-        materialWeight: '380 g/m²',
-        materialThickness: '0.58 mm',
-        thicknessMm: 0.58,
-        printingMethod: 'flexo',
-        colorsCount: 2,
-        coatingOption: 'none',
-        reinforcedBottom: true,
-        fingerHoles: true,
-        flavorDividers: false,
-        notes: 'Eco series without plastic coating, on raw unbleached Kraft board.',
-      },
-    };
-  }
-  return {
-    label: 'Sleeve Promo',
-    variantNames: [
-      'Coffee-Fizz Booster',
-      'Watermelon Boom',
-      'Pineapple Splash',
-      'Ginger Fizz Crisp',
-    ],
-    variantColors: ['#6E5A4F', '#9E4756', '#B9873D', '#3F7D6A'],
-    patch: {
-      packagingType: 'sleeve_pack',
-      outerMaterial: 'recyclable_gd2',
-      materialWeight: '350 g/m²',
-      materialThickness: '0.45 mm',
-      thicknessMm: 0.45,
-      printingMethod: 'digital',
-      colorsCount: 4,
-      coatingOption: 'matte',
-      reinforcedBottom: false,
-      fingerHoles: true,
-      flavorDividers: false,
-      notes: 'Lightweight promo sleeve wrap for store introductions.',
-    },
-  };
 }
 
-export default function App() {
+export function App() {
+  const [activeTab, setActiveTab] = useState<'studio' | 'about'>('studio');
+  const [activeStep, setActiveStep] = useState<WorkflowStep>('project');
+  const [activeViewport, setActiveViewport] = useState<'2d_dieline' | '3d_prev'>('3d_prev');
+  const [isOverrideEnabled, setIsOverrideEnabled] = useState(false);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    return (localStorage.getItem('packcraft_theme') as 'light' | 'dark') || 'light';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('packcraft_theme', theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [theme]);
+
   const [specs, setSpecs] = useState<PackagingSpecs>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_ACTIVE_KEY);
-      if (saved) {
-        return migrateLoadedSpecs(JSON.parse(saved));
+    const saved = localStorage.getItem(STORAGE_ACTIVE_KEY);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return sanitizeLoadedSpecs(parsed);
+      } catch {
+        // Fallback
       }
-    } catch {
-      // ignore corrupted storage
     }
     return INITIAL_SPECS;
   });
 
-  const [recentProjects, setRecentProjects] = useState<SavedProjectSummary[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_RECENT_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-
-  const [activeStep, setActiveStep] = useState<WorkflowStep>('project');
-  const [activeViewport, setActiveViewport] = useState<'die_line' | '3d_prev'>('die_line');
-  const [isOverrideEnabled, setIsOverrideEnabled] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try {
-      return localStorage.getItem('packcraft_theme') === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  });
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem('packcraft_theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
+    setSaveStatus('saving');
+    const timer = setTimeout(() => {
+      localStorage.setItem(STORAGE_ACTIVE_KEY, JSON.stringify(specs));
+      setSaveStatus('saved');
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [specs]);
 
   const [undoStack, setUndoStack] = useState<PackagingSpecs[]>([]);
   const [redoStack, setRedoStack] = useState<PackagingSpecs[]>([]);
@@ -420,13 +392,13 @@ export default function App() {
   const jsonImportRef = useRef<HTMLInputElement>(null);
 
   const [bmcUsername, setBmcUsername] = useState(
-    () => localStorage.getItem('packcraft_bmc_user') || 'https://send.monobank.ua/jar/9ZkTL7u4xR'
+    () => localStorage.getItem('packcraft_bmc_user') || ''
   );
   const [contactEmail, setContactEmail] = useState(
-    () => localStorage.getItem('packcraft_contact_email') || 'juliiyabrodska@gmail.com'
+    () => localStorage.getItem('packcraft_contact_email') || ''
   );
   const [socialLink, setSocialLink] = useState(
-    () => localStorage.getItem('packcraft_social_link') || 'https://www.linkedin.com/in/juliiyabrodska'
+    () => localStorage.getItem('packcraft_social_link') || ''
   );
 
   const showToast = (text: string, type: 'info' | 'error' = 'info') => {
@@ -439,92 +411,118 @@ export default function App() {
     return () => clearTimeout(t);
   }, [statusToast]);
 
-  const persistRecentProjects = (list: SavedProjectSummary[]) => {
-    setRecentProjects(list);
-    try {
-      localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(list));
-    } catch {
-      // ignore storage quota errors
-    }
-  };
-
   const applySpecsUpdate = (
     updater: (prev: PackagingSpecs) => PackagingSpecs,
     options?: { skipHistory?: boolean; forceOverrideOff?: boolean }
   ) => {
     setSpecs((prev) => {
       if (!options?.skipHistory) {
-        setUndoStack((hist) => [...hist.slice(-24), prev]);
+        setUndoStack((u) => [...u.slice(-24), prev]);
         setRedoStack([]);
       }
-      let next = updater(prev);
-
-      const useAutoDims = options?.forceOverrideOff ? true : !isOverrideEnabled;
-      if (useAutoDims) {
-        const auto = computeAutoDimensions(next);
-        next = {
-          ...next,
-          cartonLength: auto.cartonLength,
-          cartonWidth: auto.cartonWidth,
-          cartonHeight: auto.cartonHeight,
+      const updated = updater(prev);
+      const forcedOff = options?.forceOverrideOff ? false : isOverrideEnabled;
+      if (!forcedOff) {
+        const autoDims = computeAutoDimensions({
+          packLayout: updated.packLayout,
+          canDiameter: updated.canDiameter,
+          canHeight: updated.canHeight,
+          toleranceMm: updated.toleranceMm,
+          thicknessMm: updated.thicknessMm,
+        });
+        return {
+          ...updated,
+          ...autoDims,
         };
       }
-      return syncLegacyFields(next);
+      return updated;
     });
   };
 
-  useEffect(() => {
-    setSaveStatus('saving');
-    const timer = setTimeout(() => {
-      const nowIso = new Date().toISOString();
-      const withTimestamp: PackagingSpecs = { ...specs, lastSavedAt: nowIso };
-      try {
-        localStorage.setItem(STORAGE_ACTIVE_KEY, JSON.stringify(withTimestamp));
-      } catch {
-        // ignore quota errors
+  const bumpConfigVersion = () => {
+    applySpecsUpdate((prev) => {
+      const parts = (prev.configVersion || 'v1.0').replace('v', '').split('.');
+      const maj = parseInt(parts[0], 10) || 1;
+      const min = (parseInt(parts[1], 10) || 0) + 1;
+      const nextVer = `v${maj}.${min}`;
+      const log: AuditLogEntry = {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actor: 'User',
+        action: `Bumped version to ${nextVer}`,
+        version: nextVer,
+      };
+      return {
+        ...prev,
+        configVersion: nextVer,
+        lastSavedAt: new Date().toISOString(),
+        auditLog: [log, ...prev.auditLog.slice(0, 29)],
+      };
+    });
+    showToast('Configuration version bumped.');
+  };
+
+  const handleLayoutChange = (layout: PackLayout) => {
+    const { count: required } = LAYOUT_CONFIG[layout] || LAYOUT_CONFIG['2x2'];
+    const MUTED_SLOT_COLORS = [
+      '#9E4756',
+      '#3F7D6A',
+      '#4E4B7A',
+      '#B97A3D',
+      '#3C6E78',
+      '#6E5A4F',
+      '#5A7247',
+      '#4B647D',
+      '#7D5B6B',
+    ];
+    applySpecsUpdate((prev) => {
+      const nextVariants = [...prev.variants];
+      while (nextVariants.length < required) {
+        const idx = nextVariants.length + 1;
+        nextVariants.push({
+          id: `var-${Date.now()}-${idx}`,
+          name: '',
+          colorHex: MUTED_SLOT_COLORS[(idx - 1) % MUTED_SLOT_COLORS.length],
+          volumeLiters: 0.5,
+          sku: `SKU-${String(idx).padStart(2, '0')}`,
+          artwork: null,
+        });
       }
-      setSpecs((cur) => (cur.lastSavedAt === specs.lastSavedAt ? { ...cur, lastSavedAt: nowIso } : cur));
-      setSaveStatus('saved');
-    }, 500);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    specs.projectId,
-    specs.projectName,
-    specs.configVersion,
-    specs.packagingType,
-    specs.packLayout,
-    specs.canDiameter,
-    specs.canHeight,
-    specs.cartonLength,
-    specs.cartonWidth,
-    specs.cartonHeight,
-    specs.glueFlapWidth,
-    specs.bleedMm,
-    specs.toleranceMm,
-    specs.showCutLines,
-    specs.showCreaseLines,
-    specs.perforationPitchMm,
-    specs.outerMaterial,
-    specs.materialWeight,
-    specs.materialThickness,
-    specs.thicknessMm,
-    specs.printingMethod,
-    specs.colorsCount,
-    specs.coatingOption,
-    specs.variants,
-    specs.boxArtwork,
-    specs.reinforcedBottom,
-    specs.fingerHoles,
-    specs.flavorDividers,
-    specs.moistureBarrier,
-    specs.tearPerforation,
-    specs.approvals,
-    specs.auditLog,
-    specs.costSettings,
-    specs.exportOptions,
-    specs.notes,
-  ]);
+      return {
+        ...prev,
+        packLayout: layout,
+        variants: nextVariants,
+      };
+    });
+  };
+
+  const updateApprovalEntry = (
+    id: ApprovalEntry['id'],
+    patch: Partial<ApprovalEntry>
+  ) => {
+    applySpecsUpdate((prev) => {
+      const nextApprovals = prev.approvals.map((item) => {
+        if (item.id !== id) return item;
+        const updated = { ...item, ...patch };
+        if (updated.status === 'Approved' && !updated.date?.trim()) {
+          updated.date = new Date().toISOString().slice(0, 10);
+        }
+        return updated;
+      });
+      const log: AuditLogEntry = {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actor: 'User',
+        action: `Updated local sign-off for ${id}`,
+        version: prev.configVersion,
+      };
+      return {
+        ...prev,
+        approvals: nextApprovals,
+        auditLog: [log, ...prev.auditLog.slice(0, 29)],
+      };
+    });
+  };
 
   const warnings = useMemo(() => validatePackagingSpecs(specs), [specs]);
   const errorWarnings = useMemo(() => warnings.filter((w) => w.severity === 'error'), [warnings]);
@@ -537,8 +535,12 @@ export default function App() {
   const missingVariantsCount = Math.max(0, requiredCount - assignedVariantsCount);
   const allVariantsAssigned = missingVariantsCount === 0;
   const isGeometryValid = errorWarnings.length === 0;
-  const recordedApprovalsCount = specs.approvals.filter((a) => a.status === 'Approved').length;
+
+  const recordedApprovalsCount = specs.approvals.filter(
+    (a) => a.status === 'Approved' && Boolean(a.personName?.trim())
+  ).length;
   const allApprovalsRecorded = recordedApprovalsCount === 3;
+
   const hasIncompleteReviewerDetails = specs.approvals.some(
     (a) => !a.personName?.trim() || !a.date?.trim() || !a.comment?.trim()
   );
@@ -548,8 +550,9 @@ export default function App() {
         ? '3/3 local records saved · reviewer details incomplete'
         : '3/3 local records saved'
       : `${recordedApprovalsCount}/3 recorded locally`;
+
   const isProductionReady = isGeometryValid && allVariantsAssigned && allApprovalsRecorded;
-  const missingApprovals = specs.approvals.filter((a) => a.status !== 'Approved');
+  const missingApprovals = specs.approvals.filter((a) => a.status !== 'Approved' || !a.personName?.trim());
   const displayProjectName = formatProjectTitleForLayout(specs.projectName, specs.packLayout);
 
   const handleUndo = () => {
@@ -599,284 +602,40 @@ export default function App() {
       },
       { forceOverrideOff: true }
     );
-
     setPendingPreset(null);
+    showToast(`Applied "${cfg.label}" configuration preset.`);
   };
 
   const handleUndoPreset = () => {
     if (!presetUndoSnapshot) return;
     setSpecs(presetUndoSnapshot.specs);
     setPresetUndoSnapshot(null);
-    showToast('Preset reverted to previous project configuration.');
-  };
-
-  const saveCurrentToRecent = (targetSpecs: PackagingSpecs) => {
-    const nowIso = new Date().toISOString();
-    const updatedSpec = { ...targetSpecs, lastSavedAt: nowIso };
-    const summary: SavedProjectSummary = {
-      projectId: updatedSpec.projectId,
-      projectName: updatedSpec.projectName,
-      packagingType: updatedSpec.packagingType,
-      packLayout: updatedSpec.packLayout,
-      lastSavedAt: nowIso,
-      specs: updatedSpec,
-    };
-    const filtered = recentProjects.filter((p) => p.projectId !== summary.projectId);
-    persistRecentProjects([summary, ...filtered].slice(0, 12));
-    setSpecs(updatedSpec);
-  };
-
-  const handleNewProject = () => {
-    const idSuffix = Math.floor(100 + Math.random() * 900);
-    const fresh: PackagingSpecs = {
-      ...INITIAL_SPECS,
-      projectId: `PC-2026-${idSuffix}`,
-      projectName: 'Untitled Beverage Multipack',
-      configVersion: 'v1.0',
-      lastSavedAt: new Date().toISOString(),
-      auditLog: [
-        {
-          id: `log-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor: 'User',
-          action: 'Created new packaging project',
-          version: 'v1.0',
-        },
-      ],
-    };
-    setUndoStack((u) => [...u.slice(-24), specs]);
-    setRedoStack([]);
-    setIsOverrideEnabled(false);
-    setSpecs(fresh);
-    showToast('Started new project.');
-  };
-
-  const handleDuplicateProject = () => {
-    const copyId = `${specs.projectId}-COPY`;
-    const copySpec: PackagingSpecs = {
-      ...specs,
-      projectId: copyId,
-      projectName: `${specs.projectName} (Copy)`,
-      lastSavedAt: new Date().toISOString(),
-      auditLog: [
-        {
-          id: `log-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor: 'User',
-          action: `Duplicated from ${specs.projectId}`,
-          version: specs.configVersion,
-        },
-        ...specs.auditLog.slice(0, 29),
-      ],
-    };
-    saveCurrentToRecent(copySpec);
-    showToast(`Duplicated as "${copySpec.projectName}".`);
-  };
-
-  const handleSaveAsConfirm = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = saveAsName.trim();
-    if (!trimmed) return;
-    const newId = `PC-${Date.now().toString().slice(-6)}`;
-    const updated: PackagingSpecs = {
-      ...specs,
-      projectId: newId,
-      projectName: trimmed,
-      lastSavedAt: new Date().toISOString(),
-      auditLog: [
-        {
-          id: `log-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor: 'User',
-          action: `Saved project as "${trimmed}"`,
-          version: specs.configVersion,
-        },
-        ...specs.auditLog.slice(0, 29),
-      ],
-    };
-    saveCurrentToRecent(updated);
-    setShowSaveAsModal(false);
-    setSaveAsName('');
-    showToast(`Saved project "${trimmed}".`);
-  };
-
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!parsed || typeof parsed !== 'object' || !parsed.packagingType) {
-          showToast('Invalid project JSON structure.', 'error');
-          return;
-        }
-        const migrated = migrateLoadedSpecs(parsed);
-        setUndoStack((u) => [...u.slice(-24), specs]);
-        setRedoStack([]);
-        setSpecs(migrated);
-        showToast(`Imported "${migrated.projectName}".`);
-      } catch {
-        showToast('Failed to parse JSON project file.', 'error');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  const handleResetConfirm = () => {
-    localStorage.removeItem(STORAGE_ACTIVE_KEY);
-    setUndoStack((u) => [...u.slice(-24), specs]);
-    setRedoStack([]);
-    setIsOverrideEnabled(false);
-    setSpecs(INITIAL_SPECS);
-    setShowResetModal(false);
-    showToast('Reset specifications to 0.5L baseline factory configuration.');
-  };
-
-  const handleMaterialChange = (material: PackagingSpecs['outerMaterial']) => {
-    let weight = '350 g/m²';
-    let thickness = '0.52 mm';
-    let thicknessMm = 0.52;
-
-    if (material === 'solid_sulfate') {
-      weight = '400 g/m²';
-      thickness = '0.62 mm';
-      thicknessMm = 0.62;
-    } else if (material === 'pure_kraft') {
-      weight = '380 g/m²';
-      thickness = '0.58 mm';
-      thicknessMm = 0.58;
-    } else if (material === 'sbb_kraft') {
-      weight = '360 g/m²';
-      thickness = '0.55 mm';
-      thicknessMm = 0.55;
-    } else {
-      weight = '320 g/m²';
-      thickness = '0.45 mm';
-      thicknessMm = 0.45;
-    }
-
-    applySpecsUpdate((prev) => ({
-      ...prev,
-      outerMaterial: material,
-      materialWeight: weight,
-      materialThickness: thickness,
-      thicknessMm,
-    }));
-  };
-
-  const handleLayoutChange = (layout: PackLayout) => {
-    const required = LAYOUT_CONFIG[layout].count;
-    const MUTED_SLOT_COLORS = [
-      '#9E4756',
-      '#3F7D6A',
-      '#4E4B7A',
-      '#B97A3D',
-      '#3C6E78',
-      '#6E5A4F',
-      '#5A7247',
-      '#4B647D',
-      '#7D5B6B',
-    ];
-    applySpecsUpdate((prev) => {
-      const nextVariants = [...prev.variants];
-      while (nextVariants.length < required) {
-        const idx = nextVariants.length + 1;
-        nextVariants.push({
-          id: `var-${Date.now()}-${idx}`,
-          name: '',
-          colorHex: MUTED_SLOT_COLORS[(idx - 1) % MUTED_SLOT_COLORS.length],
-          volumeLiters: 0.5,
-          sku: `SKU-${String(idx).padStart(2, '0')}`,
-          artwork: null,
-        });
-      }
-      return {
-        ...prev,
-        packLayout: layout,
-        projectName: formatProjectTitleForLayout(prev.projectName, layout),
-        variants: nextVariants,
-      };
-    });
-  };
-
-  const updateApprovalEntry = (
-    id: ApprovalEntry['id'],
-    patch: Partial<ApprovalEntry>
-  ) => {
-    applySpecsUpdate((prev) => {
-      const nextApprovals = prev.approvals.map((item) => {
-        if (item.id !== id) return item;
-        const nextStatus = patch.status ?? item.status;
-        const autoDate =
-          patch.status && patch.status !== 'Pending' && !item.date && !patch.date
-            ? new Date().toISOString().slice(0, 10)
-            : patch.date ?? item.date;
-        return { ...item, ...patch, status: nextStatus, date: autoDate };
-      });
-
-      const target = nextApprovals.find((x) => x.id === id);
-      const nextLog: AuditLogEntry | null = patch.status
-        ? {
-            id: `log-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            actor: target?.personName?.trim() || target?.role || 'Reviewer',
-            action: `Set ${target?.role} status to ${patch.status}`,
-            version: prev.configVersion,
-          }
-        : null;
-
-      return {
-        ...prev,
-        approvals: nextApprovals,
-        auditLog: nextLog ? [nextLog, ...prev.auditLog.slice(0, 29)] : prev.auditLog,
-      };
-    });
-  };
-
-  const bumpConfigVersion = () => {
-    const match = specs.configVersion.match(/^v(\d+)\.(\d+)$/i);
-    const nextVer = match ? `v${match[1]}.${parseInt(match[2], 10) + 1}` : 'v1.1';
-    applySpecsUpdate((prev) => ({
-      ...prev,
-      configVersion: nextVer,
-      auditLog: [
-        {
-          id: `log-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor: 'User',
-          action: `Incremented revision to ${nextVer}`,
-          version: nextVer,
-        },
-        ...prev.auditLog.slice(0, 29),
-      ],
-    }));
-    showToast(`Updated revision to ${nextVer}.`);
+    showToast('Restored state before preset.');
   };
 
   const handleExportPDF = () => {
     try {
-      const result = generateSpecsPDFChecklist(specs);
-      if (result.isDraft) {
-        showToast('Draft PDF downloaded successfully.');
-      } else {
-        showToast('Production PDF downloaded successfully.');
-      }
+      const doc = createSpecsPDFDocument(specs);
+      const pdfBlob = doc.output('blob');
+      const url = URL.createObjectURL(pdfBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `packcraft-${specs.projectId || specs.packagingType}-spec.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('Generated & downloaded Production 2-page PDF specification sheet.');
     } catch (err) {
-      showToast('PDF export failed. Please try again.', 'error');
-      try {
-        if (localStorage.getItem('packcraft_dev_mode') === 'true') {
-          console.error('PDF export error:', err);
-        }
-      } catch {}
+      console.error(err);
+      showToast('Failed to generate PDF specification sheet.', 'error');
     }
   };
 
   const handleExportSVG = () => {
     try {
       exportDielineSVG(specs);
-      showToast('Exported 2D CAD SVG dieline.');
+      showToast('Exported 2D CAD Dieline SVG.');
     } catch {
       showToast('Failed to export SVG dieline.', 'error');
     }
@@ -894,27 +653,27 @@ export default function App() {
   const handleExportCSV = () => {
     try {
       exportSpecsToCSV(specs);
-      showToast('Exported BOM specification CSV.');
+      showToast('Exported Bill of Materials CSV.');
     } catch {
-      showToast('Failed to export BOM CSV.', 'error');
-    }
-  };
-
-  const handleExportPreviewImage = async (format: 'png' | 'jpeg') => {
-    try {
-      await exportPreviewImage(specs, format);
-      showToast(`Exported ${format === 'jpeg' ? 'JPG' : 'PNG'} assembly preview.`);
-    } catch {
-      showToast(`Failed to export ${format === 'jpeg' ? 'JPG' : 'PNG'} preview image.`, 'error');
+      showToast('Failed to export CSV.', 'error');
     }
   };
 
   const handleExportJSON = () => {
     try {
       exportProjectJSON(specs);
-      showToast('Exported project JSON snapshot.');
+      showToast('Exported project state JSON.');
     } catch {
-      showToast('Failed to export project JSON.', 'error');
+      showToast('Failed to export JSON.', 'error');
+    }
+  };
+
+  const handleExportPreviewImage = async (format: 'png' | 'jpeg') => {
+    try {
+      await exportPreviewImage(specs, format);
+      showToast(`Exported 3D assembly preview snapshot (${format.toUpperCase()}).`);
+    } catch {
+      showToast('Failed to export preview snapshot.', 'error');
     }
   };
 
@@ -922,11 +681,56 @@ export default function App() {
     setIsZipExporting(true);
     try {
       await exportProjectZip(specs);
-      showToast('Exported complete CAD & specification bundle (.zip).');
+      showToast('Generated & downloaded complete production zip bundle.');
     } catch {
-      showToast('Failed to generate ZIP archive.', 'error');
+      showToast('Failed to generate zip bundle.', 'error');
     } finally {
       setIsZipExporting(false);
+    }
+  };
+
+  const handleNewProject = () => {
+    setSpecs(INITIAL_SPECS);
+    setUndoStack([]);
+    setRedoStack([]);
+    showToast('Created new project workspace.');
+  };
+
+  const handleSaveProjectAs = () => {
+    const name = saveAsName.trim();
+    if (!name) return;
+    const pid = `PC-${new Date().getFullYear()}-${Math.floor(10 + Math.random() * 90)}X`;
+    applySpecsUpdate((prev) => ({
+      ...prev,
+      projectId: pid,
+      projectName: name,
+      lastSavedAt: new Date().toISOString(),
+    }));
+    setShowSaveAsModal(false);
+    setSaveAsName('');
+    showToast(`Project saved as "${name}" (${pid}).`);
+  };
+
+  const handleImportJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const text = evt.target?.result as string;
+        const parsed = JSON.parse(text);
+        const sanitized = sanitizeLoadedSpecs(parsed);
+        setSpecs(sanitized);
+        setUndoStack([]);
+        setRedoStack([]);
+        showToast('Successfully imported project specification JSON.');
+      } catch {
+        showToast('Invalid JSON file format.', 'error');
+      }
+    };
+    reader.readAsText(file);
+    if (jsonImportRef.current) {
+      jsonImportRef.current.value = '';
     }
   };
 
@@ -941,6 +745,7 @@ export default function App() {
   const currentStepMeta = WORKFLOW_STEPS[currentStepIndex] ?? WORKFLOW_STEPS[0];
 
   const goToStep = (step: WorkflowStep) => {
+    setActiveTab('studio');
     setActiveStep(step);
     setMobileOpenStep(step);
     if (step === 'preview') {
@@ -985,190 +790,133 @@ export default function App() {
             <button
               type="button"
               onClick={bumpConfigVersion}
-              className="px-2.5 py-1 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] shrink-0 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] dark:hover:border-[#3DDC97] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] shrink-0 cursor-pointer transition-colors"
               title="Increment configuration version"
             >
-              Rev {specs.configVersion} +
+              {specs.configVersion || 'v1.0'} ↑
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div>
-              <label htmlFor="input-project-name" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Project Name
+              <label htmlFor="input-project-name" className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] mb-1">
+                Project Title
               </label>
               <input
                 id="input-project-name"
                 type="text"
                 value={specs.projectName}
-                onChange={(e) => applySpecsUpdate((p) => ({ ...p, projectName: e.target.value }))}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-sm text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-3 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  applySpecsUpdate((p) => ({ ...p, projectName: val }));
+                }}
+                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="input-project-id" className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] mb-1">
+                  Project ID Code
+                </label>
+                <input
+                  id="input-project-id"
+                  type="text"
+                  value={specs.projectId}
+                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, projectId: e.target.value }))}
+                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="select-pack-layout" className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] mb-1">
+                  Pack Layout (Grid)
+                </label>
+                <select
+                  id="select-pack-layout"
+                  value={specs.packLayout}
+                  onChange={(e) => handleLayoutChange(e.target.value as PackLayout)}
+                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
+                >
+                  {Object.entries(LAYOUT_CONFIG).map(([key, meta]) => (
+                    <option key={key} value={key}>
+                      {meta.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div>
-              <label htmlFor="input-project-id" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Project ID
+              <label htmlFor="select-packaging-type" className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] mb-1">
+                Structure Format
               </label>
-              <input
-                id="input-project-id"
-                type="text"
-                value={specs.projectId}
-                onChange={(e) => applySpecsUpdate((p) => ({ ...p, projectId: e.target.value }))}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-sm font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-3 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
-              />
+              <select
+                id="select-packaging-type"
+                value={specs.packagingType}
+                onChange={(e) =>
+                  applySpecsUpdate((p) => ({
+                    ...p,
+                    packagingType: e.target.value as PackagingType,
+                  }))
+                }
+                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0B2545]"
+              >
+                <option value="closed_box_2x2">Closed Box Carton with Tuck Flaps</option>
+                <option value="basket_handle">Basket Carrier with Top Handle Slot</option>
+                <option value="sleeve_pack">Tension Sleeve Wrap</option>
+              </select>
             </div>
           </div>
 
-          {/* Primary & Secondary Project Actions */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                saveCurrentToRecent(specs);
-                showToast(`Saved "${specs.projectName}" to local recent projects.`);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] cursor-pointer transition-colors"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSaveAsName(`${specs.projectName} v2`);
-                setShowSaveAsModal(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer transition-colors"
-            >
-              <FilePlus2 className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>Save As</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDuplicateProject}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer transition-colors"
-            >
-              <Copy className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>Duplicate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNewProject}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer transition-colors"
-            >
-              <FilePlus2 className="w-3.5 h-3.5 text-[#5D6E76] dark:text-[#9AA4A9]" />
-              <span>New Project</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => jsonImportRef.current?.click()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer transition-colors"
-            >
-              <Upload className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>Import JSON</span>
-            </button>
-            <input
-              ref={jsonImportRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportJson}
-              className="hidden"
-            />
-
-            <button
-              type="button"
-              onClick={handleExportJSON}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer transition-colors"
-            >
-              <FileJson className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>Export JSON</span>
-            </button>
-          </div>
-
-          {/* Engineering Notes */}
-          <div>
-            <label htmlFor="textarea-notes" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-              Engineering & Print Directives
-            </label>
-            <textarea
-              id="textarea-notes"
-              value={specs.notes}
-              onChange={(e) => applySpecsUpdate((p) => ({ ...p, notes: e.target.value }))}
-              placeholder="Write structural or print notes..."
-              rows={3}
-              className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-3 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD] resize-y leading-relaxed"
-            />
-          </div>
-
-          {/* Recent Projects */}
           <div className="border-t border-[#B6C4C5] dark:border-[#334045] pt-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6] flex items-center gap-1.5">
-                <FolderOpen className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-                <span>Saved Snapshots ({recentProjects.length})</span>
-              </span>
+            <div className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+              Workspace Actions
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setShowResetModal(true)}
-                className="inline-flex items-center gap-1 text-xs text-[#8F372B] dark:text-[#E5A79C] hover:underline bg-transparent border-0 cursor-pointer"
+                onClick={handleNewProject}
+                className="px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset Defaults</span>
+                <FilePlus2 className="w-3.5 h-3.5 text-[#0B2545]" />
+                <span>New Project</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveAsName(specs.projectName);
+                  setShowSaveAsModal(true);
+                }}
+                className="px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5 text-[#2E6F5B]" />
+                <span>Save As…</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => jsonImportRef.current?.click()}
+                className="px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#4E7083]" />
+                <span>Import JSON</span>
+              </button>
+              <input
+                ref={jsonImportRef}
+                type="file"
+                accept=".json"
+                onChange={handleImportJsonFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={handleExportJSON}
+                className="px-3 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#0B2545]" />
+                <span>Export JSON</span>
               </button>
             </div>
-
-            {recentProjects.length === 0 ? (
-              <p className="text-xs text-[#465760] dark:text-[#9AA4A9] bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] rounded-sm px-3 py-2.5">
-                No saved snapshots yet. Use Save or Save As to keep versions in your browser list.
-              </p>
-            ) : (
-              <div className="border border-[#B6C4C5] dark:border-[#334045] rounded-sm divide-y divide-[#B6C4C5] dark:divide-[#334045] max-h-44 overflow-y-auto bg-[#F8F6F1] dark:bg-[#252E33]">
-                {recentProjects.map((proj) => (
-                  <div
-                    key={proj.projectId}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-[#1E3340] dark:text-[#E2DED6] truncate">
-                        {proj.projectName}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#4E7083] dark:text-[#89ACBF] truncate">
-                        {proj.projectId} · {proj.packLayout} ·{' '}
-                        {new Date(proj.lastSavedAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUndoStack((u) => [...u.slice(-24), specs]);
-                          setSpecs(migrateLoadedSpecs(proj.specs));
-                          showToast(`Loaded "${proj.projectName}".`);
-                        }}
-                        className="px-2.5 py-1 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] text-[#FAF8F4] text-[11px] font-medium cursor-pointer transition-colors"
-                      >
-                        Load
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          persistRecentProjects(recentProjects.filter((x) => x.projectId !== proj.projectId))
-                        }
-                        aria-label={`Remove ${proj.projectName}`}
-                        className="p-1 text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#B94A3B] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       );
@@ -1177,63 +925,13 @@ export default function App() {
     if (stepId === 'structure') {
       return (
         <div className="space-y-4">
-          <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-            Configure carton profile, canister grid layout, envelope dimensions, bleed, and tolerances.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="select-pkg-type" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Packaging Structure Profile
-              </label>
-              <select
-                id="select-pkg-type"
-                value={specs.packagingType}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({ ...p, packagingType: e.target.value as PackagingType }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
-              >
-                <option value="closed_box_2x2">Closed Show-Box Carton</option>
-                <option value="basket_handle">Basket Carrier (Open Handle)</option>
-                <option value="sleeve_pack">Tension Sleeve Wrap</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="select-pack-layout" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Canister Grid Layout
-              </label>
-              <select
-                id="select-pack-layout"
-                value={specs.packLayout}
-                onChange={(e) => handleLayoutChange(e.target.value as PackLayout)}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
-              >
-                {Object.entries(LAYOUT_CONFIG).map(([key, cfg]) => (
-                  <option key={key} value={key}>
-                    {cfg.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Dimension mode toggle */}
-          <div className="flex items-center justify-between bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] rounded-sm px-3 py-2.5">
-            <div>
-              <div className="text-xs font-medium text-[#1E3340] dark:text-[#E2DED6]">
-                Manual Carton Dimension Override
-              </div>
-              <div className="text-[11px] text-[#465760] dark:text-[#9AA4A9]">
-                {isOverrideEnabled
-                  ? 'Manual editing enabled (L, W, H unlocked)'
-                  : 'Auto-calculated from canister diameter, grid, and tolerance'}
-              </div>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
+              Configure canister dimensions and folding tolerances. Auto-calculates exterior box panel measurements.
+            </p>
+            <label className="flex items-center gap-1.5 text-xs text-[#1E3340] dark:text-[#E2DED6] cursor-pointer shrink-0">
+              <span className="font-medium">Manual Overrides</span>
               <input
-                id="toggle-override"
                 type="checkbox"
                 checked={isOverrideEnabled}
                 onChange={(e) => {
@@ -1245,7 +943,7 @@ export default function App() {
                 }}
                 className="sr-only peer"
               />
-              <span className="w-9 h-5 bg-[#B6C4C5] dark:bg-[#334045] rounded-full peer peer-checked:bg-[#0E5B66] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-[#FAF8F4] after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
+              <span className="w-9 h-5 bg-[#B6C4C5] dark:bg-[#334045] rounded-full peer peer-checked:bg-[#0B2545] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-[#FAF8F4] after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
             </label>
           </div>
 
@@ -1458,7 +1156,7 @@ export default function App() {
                 type="checkbox"
                 checked={specs.showCutLines}
                 onChange={(e) => applySpecsUpdate((p) => ({ ...p, showCutLines: e.target.checked }))}
-                className="accent-[#0E5B66] dark:accent-[#4EA3AD]"
+                className="accent-[#0B2545] dark:accent-[#3DDC97]"
               />
               <span>Show Cut Lines</span>
             </label>
@@ -1468,7 +1166,7 @@ export default function App() {
                 type="checkbox"
                 checked={specs.showCreaseLines}
                 onChange={(e) => applySpecsUpdate((p) => ({ ...p, showCreaseLines: e.target.checked }))}
-                className="accent-[#4E7083] dark:accent-[#89ACBF]"
+                className="accent-[#3DDC97]"
               />
               <span>Show Crease Lines</span>
             </label>
@@ -1479,30 +1177,57 @@ export default function App() {
             <div className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
               Structural Features
             </div>
-            <div className="border border-[#B6C4C5] dark:border-[#334045] rounded-sm divide-y divide-[#B6C4C5] dark:divide-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] text-xs">
-              {[
-                { id: 'cb-reinforced-bottom', key: 'reinforcedBottom' as const, label: 'Double-reinforced base plate' },
-                { id: 'cb-finger-holes', key: 'fingerHoles' as const, label: 'Integrated top carry finger cutouts' },
-                { id: 'cb-flavor-dividers', key: 'flavorDividers' as const, label: 'Internal cardboard cell dividers' },
-                { id: 'cb-moisture-barrier', key: 'moistureBarrier' as const, label: 'Hydrophobic silicone moisture barrier' },
-                { id: 'cb-tear-perforation', key: 'tearPerforation' as const, label: 'Easy-open tear perforation strip' },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  htmlFor={item.id}
-                  className="flex items-center gap-2.5 px-3 py-2 text-[#1E3340] dark:text-[#E2DED6] hover:bg-[#EAE4D9]/70 dark:hover:bg-[#1E2529] cursor-pointer transition-colors"
-                >
-                  <input
-                    id={item.id}
-                    type="checkbox"
-                    checked={specs[item.key]}
-                    onChange={(e) => applySpecsUpdate((p) => ({ ...p, [item.key]: e.target.checked }))}
-                    className="accent-[#0E5B66] dark:accent-[#4EA3AD]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#1E3340] dark:text-[#E2DED6]">
+                <input
+                  type="checkbox"
+                  checked={specs.reinforcedBottom}
+                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, reinforcedBottom: e.target.checked }))}
+                  className="accent-[#0B2545]"
+                />
+                <span>Reinforced Base</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#1E3340] dark:text-[#E2DED6]">
+                <input
+                  type="checkbox"
+                  checked={specs.fingerHoles}
+                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, fingerHoles: e.target.checked }))}
+                  className="accent-[#0B2545]"
+                />
+                <span>Carry Finger Holes</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#1E3340] dark:text-[#E2DED6]">
+                <input
+                  type="checkbox"
+                  checked={specs.flavorDividers}
+                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, flavorDividers: e.target.checked }))}
+                  className="accent-[#0B2545]"
+                />
+                <span>Internal Dividers</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#1E3340] dark:text-[#E2DED6]">
+                <input
+                  type="checkbox"
+                  checked={specs.moistureBarrier}
+                  onChange={(e) => applySpecsUpdate((p) => ({ ...p, moistureBarrier: e.target.checked }))}
+                  className="accent-[#0B2545]"
+                />
+                <span>Moisture Barrier</span>
+              </label>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="input-engineering-notes" className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] mb-1">
+              Engineering Notes
+            </label>
+            <textarea
+              id="input-engineering-notes"
+              rows={3}
+              value={specs.notes}
+              onChange={(e) => applySpecsUpdate((p) => ({ ...p, notes: e.target.value }))}
+              className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm p-2 focus:border-[#0B2545]"
+            />
           </div>
         </div>
       );
@@ -1511,59 +1236,45 @@ export default function App() {
     if (stepId === 'materials') {
       return (
         <div className="space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-              Inspect paperboard stock samples, basis weight, caliper, print method, and batch cost model.
-            </p>
-            {specs.outerMaterial === 'pure_kraft' && (
-              <span className="text-[11px] font-mono text-[#754D22] dark:text-[#D9A46C] font-medium shrink-0">
-                Kraft Stock
-              </span>
-            )}
-          </div>
+          <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
+            Select sustainable folding boxboard and configure batch order parameters and cost estimates.
+          </p>
 
-          {/* Paper Sample Swatches (Material Cards resembling physical board samples) */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-[#1E3340] dark:text-[#E2DED6]">
-              Paperboard Stock Swatches
-            </span>
+          <div className="space-y-2.5">
+            <label className="block text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+              Board Grade Stock
+            </label>
             <div className="grid grid-cols-2 gap-2">
               {MATERIAL_SWATCHES.map((swatch) => {
-                const isSelected = specs.outerMaterial === swatch.id;
+                const isActive = specs.outerMaterial === swatch.id;
                 return (
                   <button
                     key={swatch.id}
                     type="button"
-                    onClick={() => handleMaterialChange(swatch.id)}
-                    aria-pressed={isSelected}
-                    className={`p-2.5 rounded-sm border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
-                      isSelected
-                        ? swatch.isKraft
-                          ? 'bg-[#EFE3D2] dark:bg-[#B9824A]/20 border-[#B9824A] text-[#1E3340] dark:text-[#E2DED6] font-semibold'
-                          : 'bg-[#DCEAEA] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#1E3340] dark:text-[#E2DED6] font-semibold'
-                        : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66]'
+                    onClick={() =>
+                      applySpecsUpdate((p) => ({
+                        ...p,
+                        outerMaterial: swatch.id,
+                        materialWeight: swatch.spec.split('·')[0].trim(),
+                        materialThickness: swatch.spec.split('·')[1].trim(),
+                        thicknessMm: parseFloat(swatch.spec.split('·')[1].replace(/[^\d.]/g, '')) || 0.58,
+                      }))
+                    }
+                    className={`p-2.5 rounded-sm border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
+                      isActive
+                        ? 'bg-[#0B2545] text-white border-[#0B2545] dark:bg-[#0B2545] dark:border-[#3DDC97]'
+                        : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] hover:border-[#0B2545] text-[#1E3340] dark:text-[#E2DED6]'
                     }`}
                   >
-                    <span
-                      className="w-6 h-8 rounded-[2px] border shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]"
-                      style={{ backgroundColor: swatch.swatchHex, borderColor: swatch.borderHex }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-semibold truncate">{swatch.name}</span>
-                        {isSelected && (
-                          <Check
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              swatch.isKraft ? 'text-[#754D22] dark:text-[#D9A46C]' : 'text-[#0E5B66] dark:text-[#4EA3AD]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </span>
-                      <span className="block text-[10px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] tabular-nums">
-                        {swatch.spec}
-                      </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-semibold truncate">{swatch.name}</span>
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0 border border-black/20"
+                        style={{ backgroundColor: swatch.swatchHex }}
+                      />
+                    </div>
+                    <span className={`text-[10px] font-mono ${isActive ? 'text-white/80' : 'text-[#5D6E76] dark:text-[#9AA4A9]'}`}>
+                      {swatch.spec}
                     </span>
                   </button>
                 );
@@ -1571,34 +1282,17 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div>
-              <label htmlFor="select-carton-material" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Outer Cardboard Stock
-              </label>
-              <select
-                id="select-carton-material"
-                value={specs.outerMaterial}
-                onChange={(e) => handleMaterialChange(e.target.value as PackagingSpecs['outerMaterial'])}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
-              >
-                <option value="pure_kraft">Unbleached Kraft Board (Water Resistant)</option>
-                <option value="solid_sulfate">Solid Bleached Sulfate Board (SBB)</option>
-                <option value="sbb_kraft">Bleached SUB Cardboard</option>
-                <option value="recyclable_gd2">Recycled Economy Board (GD2)</option>
-              </select>
-            </div>
-
+          <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#B6C4C5] dark:border-[#334045]">
             <div>
               <label htmlFor="input-material-weight" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Basis Weight (GSM)
+                Grammage
               </label>
               <input
                 id="input-material-weight"
                 type="text"
                 value={specs.materialWeight}
                 onChange={(e) => applySpecsUpdate((p) => ({ ...p, materialWeight: e.target.value }))}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
+                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
               />
             </div>
 
@@ -1621,7 +1315,7 @@ export default function App() {
                     materialThickness: `${formatNum(val, 2)} mm`,
                   }));
                 }}
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
+                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
               />
             </div>
 
@@ -1638,7 +1332,7 @@ export default function App() {
                     printingMethod: e.target.value as PackagingSpecs['printingMethod'],
                   }))
                 }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
+                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2"
               >
                 <option value="offset">Litho Offset (High Detail)</option>
                 <option value="flexo">High-Speed Flexography</option>
@@ -1649,7 +1343,7 @@ export default function App() {
             <div>
               <label htmlFor="range-colors-count" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
                 Ink Stations (1–8):{' '}
-                <span className="font-mono font-semibold text-[#0E5B66] dark:text-[#4EA3AD]">
+                <span className="font-mono font-semibold text-[#0B2545] dark:text-[#3DDC97]">
                   {specs.colorsCount}
                 </span>
               </label>
@@ -1662,31 +1356,8 @@ export default function App() {
                 onChange={(e) =>
                   applySpecsUpdate((p) => ({ ...p, colorsCount: parseInt(e.target.value, 10) || 4 }))
                 }
-                className="w-full accent-[#0E5B66] dark:accent-[#4EA3AD]"
+                className="w-full accent-[#0B2545] dark:accent-[#3DDC97]"
               />
-            </div>
-
-            <div>
-              <label htmlFor="select-coating" className="block text-xs font-medium text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                Protective Coating
-              </label>
-              <select
-                id="select-coating"
-                value={specs.coatingOption}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    coatingOption: e.target.value as PackagingSpecs['coatingOption'],
-                  }))
-                }
-                className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-2 focus:border-[#0E5B66] dark:focus:border-[#4EA3AD]"
-              >
-                <option value="matte">Protective Matte Varnish</option>
-                <option value="gloss">High Gloss Varnish</option>
-                <option value="uv_selective">Selective Spot UV</option>
-                <option value="soft_touch">Soft-Touch Lamination</option>
-                <option value="none">Uncoated Raw Board</option>
-              </select>
             </div>
           </div>
 
@@ -1696,12 +1367,12 @@ export default function App() {
               <h3 className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
                 Batch Cost Estimator
               </h3>
-              <span className="text-[11px] font-mono text-[#4E7083] dark:text-[#89ACBF]">
+              <span className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9]">
                 Planning estimate
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="input-order-qty" className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
                   Order Quantity
@@ -1747,150 +1418,6 @@ export default function App() {
                   ))}
                 </select>
               </div>
-
-              <div>
-                <label htmlFor="input-waste-pct" className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                  Make-Ready Waste (%)
-                </label>
-                <input
-                  id="input-waste-pct"
-                  type="number"
-                  min="0"
-                  max="25"
-                  step="0.5"
-                  value={specs.costSettings.wastePercent}
-                  onChange={(e) =>
-                    applySpecsUpdate((p) => ({
-                      ...p,
-                      costSettings: {
-                        ...p.costSettings,
-                        wastePercent: roundNum(parseFloat(e.target.value) || 0, 1),
-                      },
-                    }))
-                  }
-                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="input-shipping-usd" className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                  Freight / Shipping (USD)
-                </label>
-                <input
-                  id="input-shipping-usd"
-                  type="number"
-                  min="0"
-                  step="10"
-                  value={specs.costSettings.shippingCost}
-                  onChange={(e) =>
-                    applySpecsUpdate((p) => ({
-                      ...p,
-                      costSettings: {
-                        ...p.costSettings,
-                        shippingCost: Math.max(0, parseFloat(e.target.value) || 0),
-                      },
-                    }))
-                  }
-                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="input-margin-pct" className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                  Target Margin (%)
-                </label>
-                <input
-                  id="input-margin-pct"
-                  type="number"
-                  min="0"
-                  max="60"
-                  step="1"
-                  value={specs.costSettings.marginPercent}
-                  onChange={(e) =>
-                    applySpecsUpdate((p) => ({
-                      ...p,
-                      costSettings: {
-                        ...p.costSettings,
-                        marginPercent: Math.max(0, parseFloat(e.target.value) || 0),
-                      },
-                    }))
-                  }
-                  className="w-full bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-xs font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
-                />
-              </div>
-            </div>
-
-            {/* Integrated Cost Breakdown Ledger */}
-            <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-3 text-xs space-y-1.5">
-              {[
-                ['Board Material', formatCurrency(cost.materialCostPerUnitUsd, cost.currency, 3)],
-                ['Printing & Inks', formatCurrency(cost.printingCostPerUnitUsd, cost.currency, 3)],
-                ['Finishing & Coating', formatCurrency(cost.finishingCostPerUnitUsd, cost.currency, 3)],
-                ['Structural Extras', formatCurrency(cost.extrasCostPerUnitUsd, cost.currency, 3)],
-                [
-                  `Tooling & Plates (${formatCurrency(cost.toolingSetupTotalUsd, cost.currency, 0)} setup)`,
-                  formatCurrency(cost.toolingAmortizedPerUnitUsd, cost.currency, 3),
-                ],
-                ['Waste Allowance', formatCurrency(cost.wasteCostPerUnitUsd, cost.currency, 3)],
-                ['Shipping Amortized', formatCurrency(cost.shippingPerUnitUsd, cost.currency, 3)],
-              ].map(([label, val]) => (
-                <div key={label} className="flex justify-between text-[#5D6E76] dark:text-[#9AA4A9]">
-                  <span>{label}</span>
-                  <span className="font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6]">{val}</span>
-                </div>
-              ))}
-              <div className="border-t border-[#B6C4C5] dark:border-[#334045] pt-2 flex justify-between font-medium text-[#1E3340] dark:text-[#E2DED6]">
-                <span>Net Unit Cost</span>
-                <span className="font-mono tabular-nums">{formatCurrency(cost.netCostPerUnitUsd, cost.currency, 2)}</span>
-              </div>
-              <div className="flex justify-between font-semibold text-[#0E5B66] dark:text-[#4EA3AD]">
-                <span>Quoted Unit ({specs.costSettings.marginPercent}% margin)</span>
-                <span className="font-mono tabular-nums">{formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 2)}</span>
-              </div>
-              <div className="flex justify-between text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] pt-0.5">
-                <span>Total Order ({specs.costSettings.orderQuantity.toLocaleString()} units)</span>
-                <span className="font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] font-medium">
-                  {formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 0)}
-                </span>
-              </div>
-            </div>
-
-            {/* Preset & Quantity Comparison Table */}
-            <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-3 space-y-2 overflow-x-auto">
-              <div className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-                Preset & Quantity Unit Comparison ({cost.currency})
-              </div>
-              <table className="w-full text-left text-[11px]">
-                <thead>
-                  <tr className="text-[#5D6E76] dark:text-[#9AA4A9] border-b border-[#B6C4C5] dark:border-[#334045]">
-                    <th className="py-1.5 pr-2 font-medium">Preset</th>
-                    <th className="py-1.5 px-1.5 font-mono text-right">1,000</th>
-                    <th className="py-1.5 px-1.5 font-mono text-right">5,000</th>
-                    <th className="py-1.5 pl-1.5 font-mono text-right">10,000</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {presetComparison.map((row) => (
-                    <tr key={row.key} className="border-b border-[#B6C4C5]/70 dark:border-[#334045]/60 last:border-0">
-                      <td className="py-1.5 pr-2 text-[#1E3340] dark:text-[#E2DED6] font-medium">
-                        {row.presetName}
-                      </td>
-                      <td className="py-1.5 px-1.5 font-mono tabular-nums text-right text-[#1E3340] dark:text-[#E2DED6]">
-                        {formatCurrency(row.unit1000, cost.currency, 2)}
-                      </td>
-                      <td className="py-1.5 px-1.5 font-mono tabular-nums text-right text-[#1E3340] dark:text-[#E2DED6]">
-                        {formatCurrency(row.unit5000, cost.currency, 2)}
-                      </td>
-                      <td className="py-1.5 pl-1.5 font-mono tabular-nums text-right text-[#235747] dark:text-[#6EB59E] font-semibold">
-                        {formatCurrency(row.unit10000, cost.currency, 2)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-[11px] text-[#5D6E76] dark:text-[#9AA4A9]">
-                Assumptions: index-based board rates, amortized die/plate setup, and current shipping/waste/margin parameters.
-              </p>
             </div>
           </div>
         </div>
@@ -1899,49 +1426,23 @@ export default function App() {
 
     if (stepId === 'artwork') {
       return (
-        <div className="space-y-3">
-          <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-            Upload carton wrap or per-can artwork with crop, scale, rotation, safe zone, and DPI inspection.
-          </p>
-          <ArtworkManager
-            specs={specs}
-            initialTargetId={selectedArtworkTargetId}
-            onUpdateBoxArtwork={(art) => applySpecsUpdate((p) => ({ ...p, boxArtwork: art }))}
-            onUpdateVariantArtwork={(variantId, art) =>
-              applySpecsUpdate((p) => ({
-                ...p,
-                variants: p.variants.map((v) => (v.id === variantId ? { ...v, artwork: art } : v)),
-              }))
-            }
-          />
-        </div>
+        <ArtworkManager
+          specs={specs}
+          onUpdateSpecs={applySpecsUpdate}
+          selectedTargetId={selectedArtworkTargetId}
+          onSelectTargetId={setSelectedArtworkTargetId}
+        />
       );
     }
 
     if (stepId === 'variants') {
       return (
-        <div className="space-y-3">
-          <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9]">
-            <span className="font-mono tabular-nums font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              {assignedVariantsCount}/{requiredCount}
-            </span>{' '}
-            variants assigned
-            {missingVariantsCount > 0 ? ` · ${missingVariantsCount} variants missing` : ''}.
-          </p>
-          <VariantsManager
-            packLayout={specs.packLayout}
-            variants={specs.variants}
-            focusedVariantId={focusedVariantId}
-            onChangeLayout={handleLayoutChange}
-            onChangeVariants={(nextVariants) =>
-              applySpecsUpdate((p) => ({ ...p, variants: nextVariants }))
-            }
-            onJumpToArtwork={(variantId) => {
-              if (variantId) setSelectedArtworkTargetId(variantId);
-              goToStep('artwork');
-            }}
-          />
-        </div>
+        <VariantsManager
+          specs={specs}
+          onUpdateSpecs={applySpecsUpdate}
+          focusedVariantId={focusedVariantId}
+          onFocusVariantId={setFocusedVariantId}
+        />
       );
     }
 
@@ -1949,87 +1450,38 @@ export default function App() {
       return (
         <div className="space-y-4">
           <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-            Inspect unfolded geometry, exploded panels, open top flaps, and verify zero blocking issues before export.
+            Inspect the folded 3D carton assembly or 2D dieline blueprints with folding creases and bleed zones.
           </p>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveViewport('die_line')}
-              aria-pressed={activeViewport === 'die_line'}
-              className={`px-3 py-2 rounded-sm border text-xs font-medium cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
-                activeViewport === 'die_line'
-                  ? 'bg-[#0E5B66] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#FAF8F4] font-semibold'
-                  : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
-              }`}
-            >
-              {activeViewport === 'die_line' && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-              <span>View 2D Blueprint</span>
-            </button>
+          <div className="flex items-center gap-1 p-1 bg-[#F8F6F1] dark:bg-[#1E2529] rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
             <button
               type="button"
               onClick={() => setActiveViewport('3d_prev')}
-              aria-pressed={activeViewport === '3d_prev'}
-              className={`px-3 py-2 rounded-sm border text-xs font-medium cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
                 activeViewport === '3d_prev'
-                  ? 'bg-[#0E5B66] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#FAF8F4] font-semibold'
-                  : 'bg-[#F8F6F1] dark:bg-[#252E33] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
+                  ? 'bg-[#0B2545] text-white dark:bg-[#0B2545] dark:text-white shadow-xs font-semibold'
+                  : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
               }`}
             >
-              {activeViewport === '3d_prev' && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-              <span>View 3D Assembly</span>
+              3D Assembly View
             </button>
-          </div>
-
-          {/* Integrated Pre-flight Readiness Ledger */}
-          <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-3 space-y-2 text-xs">
-            <div className="font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              Inspection Ledger
-            </div>
-            <div className="grid grid-cols-2 gap-y-2 text-[#5D6E76] dark:text-[#9AA4A9]">
-              <span>Structure & Grid:</span>
-              <span className="font-mono text-[#1E3340] dark:text-[#E2DED6] text-right">
-                {specs.packagingType} · {specs.packLayout}
-              </span>
-              <span>Dimensions (L×W×H):</span>
-              <span className="font-mono tabular-nums text-[#4E7083] dark:text-[#89ACBF] text-right">
-                {formatNum(specs.cartonLength)}×{formatNum(specs.cartonWidth)}×{formatNum(specs.cartonHeight)} cm
-              </span>
-              <span>Board & Caliper:</span>
-              <span className="font-mono text-[#754D22] dark:text-[#D9A46C] text-right">
-                {specs.materialWeight} · {formatNum(specs.thicknessMm)} mm
-              </span>
-              <span>Manufacturing Checks:</span>
-              <span
-                className={`font-mono text-right font-medium ${
-                  errorWarnings.length > 0
-                    ? 'text-[#8F372B] dark:text-[#E5A79C]'
-                    : 'text-[#235747] dark:text-[#6EB59E]'
-                }`}
-              >
-                {errorWarnings.length} critical · {warnings.length - errorWarnings.length} advisory
-              </span>
-              <span>Variants Assigned:</span>
-              <span
-                className={`font-mono text-right font-medium ${
-                  allVariantsAssigned
-                    ? 'text-[#235747] dark:text-[#6EB59E]'
-                    : 'text-[#8F372B] dark:text-[#E5A79C]'
-                }`}
-              >
-                {assignedVariantsCount}/{requiredCount} assigned
-              </span>
-              <span>Local Approval Draft:</span>
-              <span className="font-mono text-[#1E3340] dark:text-[#E2DED6] text-right">
-                {localApprovalSummaryLabelText}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveViewport('2d_dieline')}
+              className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
+                activeViewport === '2d_dieline'
+                  ? 'bg-[#0B2545] text-white dark:bg-[#0B2545] dark:text-white shadow-xs font-semibold'
+                  : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
+              }`}
+            >
+              2D CAD Blueprint
+            </button>
           </div>
 
           <button
             type="button"
             onClick={() => goToStep('export')}
-            className="w-full py-2.5 px-4 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full py-2.5 px-4 rounded-sm bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <span>Continue to Sign-Off & Export</span>
             <ArrowRight className="w-4 h-4" />
@@ -2048,8 +1500,8 @@ export default function App() {
           <span
             className={`font-mono text-[11px] shrink-0 ${
               allApprovalsRecorded
-                ? 'text-[#235747] dark:text-[#6EB59E] font-semibold'
-                : 'text-[#4E7083] dark:text-[#89ACBF]'
+                ? 'text-[#235747] dark:text-[#3DDC97] font-semibold'
+                : 'text-[#5D6E76] dark:text-[#9AA4A9]'
             }`}
           >
             {localApprovalSummaryLabelText}
@@ -2057,17 +1509,17 @@ export default function App() {
         </div>
 
         {/* Local Approval Draft Notice */}
-        <div className="bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-3 text-xs text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
+        <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-3 text-xs text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
           <strong className="text-[#1E3340] dark:text-[#E2DED6]">Local Approval Draft:</strong> Approval data saved locally for workflow tracking and sample PDF output. No external identity verification; no legal or contractual approval.
         </div>
 
-        {/* 3 Role Sign-Off Rows (hairline-divided sheet instead of stacked cards) */}
+        {/* 3 Role Sign-Off Rows */}
         <div className="border border-[#B6C4C5] dark:border-[#334045] rounded-sm divide-y divide-[#B6C4C5] dark:divide-[#334045] bg-[#F8F6F1] dark:bg-[#252E33]">
           {specs.approvals.map((entry) => {
             const summaryLabel = getLocalApprovalSummaryLabel(entry);
             const statusTextClass =
-              entry.status === 'Approved'
-                ? 'text-[#235747] dark:text-[#6EB59E]'
+              entry.status === 'Approved' && Boolean(entry.personName?.trim())
+                ? 'text-[#235747] dark:text-[#3DDC97]'
                 : entry.status === 'Rejected'
                 ? 'text-[#8F372B] dark:text-[#E5A79C]'
                 : 'text-[#754D22] dark:text-[#D9A46C]';
@@ -2079,8 +1531,7 @@ export default function App() {
                     {entry.role}
                   </span>
                   <span className={`text-[10.5px] font-mono font-medium inline-flex items-center gap-1 ${statusTextClass}`}>
-                    {entry.status === 'Approved' && <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                    {entry.status === 'Rejected' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                    {entry.status === 'Approved' && Boolean(entry.personName?.trim()) && <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />}
                     <span>{summaryLabel}</span>
                   </span>
                 </div>
@@ -2088,13 +1539,13 @@ export default function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
                     <label htmlFor={`approval-name-${entry.id}`} className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                      Reviewer Name
+                      Reviewer Name (Required)
                     </label>
                     <input
                       id={`approval-name-${entry.id}`}
                       type="text"
                       value={entry.personName}
-                      placeholder="Pending information"
+                      placeholder="Enter full name"
                       onChange={(e) => updateApprovalEntry(entry.id, { personName: e.target.value })}
                       className="w-full bg-[#F1EEE7] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
                     />
@@ -2120,7 +1571,7 @@ export default function App() {
 
                   <div>
                     <label htmlFor={`approval-date-${entry.id}`} className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                      Date
+                      Sign-Off Date
                     </label>
                     <input
                       id={`approval-date-${entry.id}`}
@@ -2133,14 +1584,10 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label htmlFor={`approval-comment-${entry.id}`} className="block text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                    Review Comment
-                  </label>
                   <input
-                    id={`approval-comment-${entry.id}`}
                     type="text"
                     value={entry.comment}
-                    placeholder="Add review note or condition..."
+                    placeholder="Review comment or notes..."
                     onChange={(e) => updateApprovalEntry(entry.id, { comment: e.target.value })}
                     className="w-full bg-[#F1EEE7] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-2.5 py-1.5"
                   />
@@ -2150,124 +1597,28 @@ export default function App() {
           })}
         </div>
 
-        {/* Production Marks */}
-        <div className="border-t border-[#B6C4C5] dark:border-[#334045] pt-3 space-y-2">
-          <div className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-            Production Pre-Press Marks
-          </div>
-          <div className="flex flex-wrap gap-4 text-xs text-[#1E3340] dark:text-[#E2DED6]">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={specs.exportOptions.includeCropMarks}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    exportOptions: { ...p.exportOptions, includeCropMarks: e.target.checked },
-                  }))
-                }
-                className="accent-[#0E5B66] dark:accent-[#4EA3AD]"
-              />
-              <span>Crop marks</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={specs.exportOptions.includeBleed}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    exportOptions: { ...p.exportOptions, includeBleed: e.target.checked },
-                  }))
-                }
-                className="accent-[#B9824A]"
-              />
-              <span>Bleed box</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={specs.exportOptions.includeRegistrationMarks}
-                onChange={(e) =>
-                  applySpecsUpdate((p) => ({
-                    ...p,
-                    exportOptions: { ...p.exportOptions, includeRegistrationMarks: e.target.checked },
-                  }))
-                }
-                className="accent-[#4E7083]"
-              />
-              <span>Registration targets</span>
-            </label>
-          </div>
-        </div>
-
         {/* Export Readiness Notice */}
         {!allApprovalsRecorded ? (
           <div className="bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border border-[#B94A3B]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
             <Lock className="w-4 h-4 text-[#8F372B] dark:text-[#E5A79C] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <div className="font-semibold text-[#8F372B] dark:text-[#E2DED6]">
-                PDF Export Locked · {recordedApprovalsCount}/3 local approvals recorded
+                PDF Export Locked · {recordedApprovalsCount}/3 local approvals recorded with reviewer names
               </div>
               <p className="text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
-                Missing local approval entry from:{' '}
-                <span className="text-[#1E3340] dark:text-[#E2DED6] font-medium">
-                  {missingApprovals.map((m) => `${m.role} (${m.status})`).join(', ')}
-                </span>
-                .
-                {missingVariantsCount > 0 && (
-                  <>
-                    {' '}
-                    Also:{' '}
-                    <span className="text-[#8F372B] dark:text-[#E5A79C] font-medium">
-                      {missingVariantsCount} variants missing
-                    </span>{' '}
-                    ({assignedVariantsCount}/{requiredCount} variants assigned).
-                  </>
-                )}
+                Complete reviewer names for all 3 sign-off roles (BOM Manager, Finance Lead, Marketing Lead) to unlock PDF generation.
               </p>
-            </div>
-          </div>
-        ) : !isProductionReady ? (
-          <div className="bg-[#EFE3D2] dark:bg-[#B9824A]/15 border border-[#B9824A]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
-            <AlertTriangle className="w-4 h-4 text-[#754D22] dark:text-[#D9A46C] shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <div className="font-semibold text-[#754D22] dark:text-[#E2DED6]">
-                Draft export available · Production export requires completed variants
-              </div>
-              <p className="text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
-                Local approval draft · {recordedApprovalsCount}/3 recorded.{' '}
-                {missingVariantsCount > 0 && (
-                  <span className="text-[#1E3340] dark:text-[#E2DED6] font-medium">
-                    {assignedVariantsCount}/{requiredCount} variants assigned ({missingVariantsCount} variants missing).
-                  </span>
-                )}{' '}
-                {!isGeometryValid && (
-                  <span className="text-[#8F372B] dark:text-[#E5A79C] font-medium">
-                    Resolve {errorWarnings.length} structural errors before production release.
-                  </span>
-                )}
-              </p>
-              {missingVariantsCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => goToStep('variants')}
-                  className="text-[#0E5B66] dark:text-[#4EA3AD] hover:underline font-medium cursor-pointer bg-transparent border-0 pt-0.5"
-                >
-                  Complete missing variants →
-                </button>
-              )}
             </div>
           </div>
         ) : (
-          <div className="bg-[#DCECE6] dark:bg-[#2E6F5B]/15 border border-[#2E6F5B]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
-            <Unlock className="w-4 h-4 text-[#235747] dark:text-[#6EB59E] shrink-0 mt-0.5" />
+          <div className="bg-[#DCECE6] dark:bg-[#3DDC97]/15 border border-[#3DDC97]/55 rounded-sm p-3 flex items-start gap-2.5 text-xs">
+            <Unlock className="w-4 h-4 text-[#235747] dark:text-[#3DDC97] shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold text-[#235747] dark:text-[#6EB59E]">
-                Ready for Export · {assignedVariantsCount}/{requiredCount} variants assigned
+              <div className="font-semibold text-[#235747] dark:text-[#3DDC97]">
+                Ready for PDF Export · 3/3 local sign-offs recorded
               </div>
               <p className="text-[#465760] dark:text-[#9AA4A9]">
-                Local approval draft · {localApprovalSummaryLabelText} · Geometry valid ({specs.configVersion}). No external identity verification; no legal or contractual approval.
+                Local approval draft · Geometry valid ({specs.configVersion}). No external identity verification; no legal or contractual approval.
               </p>
             </div>
           </div>
@@ -2281,43 +1632,33 @@ export default function App() {
           onClick={handleExportPDF}
           className={`w-full py-2.5 px-4 rounded-sm text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
             allApprovalsRecorded
-              ? 'bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-[#FAF8F4] cursor-pointer'
+              ? 'bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-white cursor-pointer'
               : 'bg-[#E4DED3] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] opacity-85 cursor-not-allowed'
           }`}
         >
           <FileDown className="w-4 h-4" />
           <span>
-            {isProductionReady ? 'Download Production PDF (2 Pages)' : 'Download Draft PDF (2 Pages)'}
+            {allApprovalsRecorded ? 'Download Specification PDF (2 Pages)' : 'PDF Locked (Requires 3 Sign-Off Names)'}
           </span>
         </button>
 
-        {/* Secondary CAD & Asset Exports */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={isZipExporting}
-            onClick={handleZipBundle}
-            className="col-span-2 py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-          >
-            <Archive className="w-4 h-4 text-[#0E5B66] dark:text-[#4EA3AD]" />
-            <span>{isZipExporting ? 'Packaging ZIP Bundle...' : 'Export All Files (.zip Bundle)'}</span>
-          </button>
-
+        {/* Secondary Export Trays */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-[#B6C4C5] dark:border-[#334045]">
           <button
             id="btn-export-svg"
             type="button"
             onClick={handleExportSVG}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-            <span>SVG Dieline</span>
+            <Download className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
+            <span>2D SVG Blueprint</span>
           </button>
 
           <button
             id="btn-export-dxf"
             type="button"
             onClick={handleExportDXF}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <FileCode className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF]" />
             <span>DXF CAD</span>
@@ -2327,7 +1668,7 @@ export default function App() {
             id="btn-export-csv"
             type="button"
             onClick={handleExportCSV}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Table className="w-3.5 h-3.5 text-[#2E6F5B]" />
             <span>BOM CSV</span>
@@ -2336,27 +1677,27 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleExportPreviewImage('png')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
-            <FileImage className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
+            <FileImage className="w-3.5 h-3.5 text-[#0B2545] dark:text-[#3DDC97]" />
             <span>PNG Preview</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleExportPreviewImage('jpeg')}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
-            <FileImage className="w-3.5 h-3.5 text-[#5D6E76] dark:text-[#9AA4A9]" />
+            <FileImage className="w-3.5 h-3.5 text-[#5D6E76]" />
             <span>JPG Preview</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportJSON}
-            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2 px-3 rounded-sm bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] border border-[#B6C4C5] dark:border-[#334045] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
-            <FileJson className="w-3.5 h-3.5 text-[#5D6E76] dark:text-[#9AA4A9]" />
+            <FileJson className="w-3.5 h-3.5 text-[#5D6E76]" />
             <span>Project JSON</span>
           </button>
         </div>
@@ -2369,116 +1710,53 @@ export default function App() {
       {/* WORKBENCH TOP HEADER BAR */}
       <header className="border-b border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#1E2529] px-4 md:px-5 py-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          {/* Left Zone: Brand Mark + Active Project Metadata (no pill tags) */}
-          <div className="flex items-center justify-between gap-3 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-sm bg-[#F1EEE7] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 32 32" className="w-5 h-5" aria-hidden="true">
-                  <polygon
-                    points="16,3 28,10 28,22 16,29 4,22 4,10"
-                    fill="none"
-                    stroke={theme === 'dark' ? '#4EA3AD' : '#0E5B66'}
-                    strokeWidth="2"
-                  />
-                  <polyline
-                    points="4,10 16,17 28,10"
-                    fill="none"
-                    stroke={theme === 'dark' ? '#89ACBF' : '#4E7083'}
-                    strokeWidth="1.5"
-                    strokeDasharray="2 1.5"
-                  />
-                  <line
-                    x1="16"
-                    y1="17"
-                    x2="16"
-                    y2="29"
-                    stroke={theme === 'dark' ? '#4EA3AD' : '#0E5B66'}
-                    strokeWidth="2"
-                  />
-                </svg>
+          {/* Left Zone: Brand Mark + Navigation Tabs */}
+          <div className="flex items-center justify-between gap-4 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-sm bg-[#0B2545] text-[#3DDC97] flex items-center justify-center shrink-0 font-bold text-sm">
+                PC
               </div>
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2 flex-wrap">
                   <h1 className="text-sm font-semibold tracking-tight text-[#1E3340] dark:text-[#E2DED6] whitespace-nowrap">
                     PackCraft Studio
                   </h1>
-                  <span className="text-[#B6C4C5] dark:text-[#334045] hidden sm:inline" aria-hidden="true">/</span>
-                  <span className="text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] truncate max-w-[240px]">
-                    {displayProjectName}
-                  </span>
                 </div>
-                <div className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] tabular-nums flex items-center gap-1.5 flex-wrap">
-                  <span>{specs.packLayout}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{requiredCount} units</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{specs.configVersion}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#4E7083] dark:text-[#89ACBF]">
-                    {saveStatus === 'saving' ? 'Saving…' : `Saved ${lastSavedFormatted}`}
-                  </span>
+                <div className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] tabular-nums">
+                  {specs.packLayout} · {requiredCount} units · {specs.configVersion}
                 </div>
               </div>
             </div>
 
-            {/* Mobile Undo / Redo / Theme */}
-            <div className="flex sm:hidden items-center gap-1 shrink-0">
+            {/* Navigation Tabs (Studio | About) */}
+            <nav className="flex items-center gap-1 bg-[#F1EEE7] dark:bg-[#151A1D] p-1 rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
               <button
                 type="button"
-                onClick={handleUndo}
-                disabled={undoStack.length === 0}
-                aria-label="Undo"
-                className="p-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer"
+                onClick={() => setActiveTab('studio')}
+                className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === 'studio'
+                    ? 'bg-[#0B2545] text-white shadow-xs'
+                    : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
+                }`}
               >
-                <Undo2 className="w-3.5 h-3.5" />
+                Studio
               </button>
               <button
                 type="button"
-                onClick={handleRedo}
-                disabled={redoStack.length === 0}
-                aria-label="Redo"
-                className="p-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer"
+                onClick={() => setActiveTab('about')}
+                className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === 'about'
+                    ? 'bg-[#0B2545] text-white shadow-xs'
+                    : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
+                }`}
               >
-                <Redo2 className="w-3.5 h-3.5" />
+                About
               </button>
-              <button
-                type="button"
-                onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-                aria-pressed={theme === 'dark'}
-                className="p-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] text-[#1E3340] dark:text-[#E2DED6] cursor-pointer"
-              >
-                {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-[#D9A46C]" />}
-              </button>
-            </div>
+            </nav>
           </div>
 
-          {/* Right Zone: Presets (Separate Board Swatches), Undo/Redo, Theme Toggle, Review/Export */}
+          {/* Right Zone: Presets, Theme Toggle, Review/Export */}
           <div className="flex items-center justify-between sm:justify-end gap-2">
-            <div className="hidden sm:flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={undoStack.length === 0}
-                title="Undo last change"
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer transition-colors"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Undo</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={redoStack.length === 0}
-                title="Redo change"
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer transition-colors"
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Redo</span>
-              </button>
-            </div>
-
-            {/* Paper Sample Stock Presets (Distinct Separate Buttons) */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
               <button
                 type="button"
@@ -2486,8 +1764,8 @@ export default function App() {
                 onClick={() => setPendingPreset('premium_gloss')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isPremiumGlossActive
-                    ? 'bg-[#DCEAEA] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#0E5B66] dark:text-[#E2F0F2] font-semibold'
-                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
+                    ? 'bg-[#DCEAEA] dark:bg-[#0B2545] border-[#0B2545] dark:border-[#3DDC97] text-[#0B2545] dark:text-[#3DDC97] font-semibold'
+                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0B2545]'
                 }`}
               >
                 <span className="w-2.5 h-2.5 rounded-[1px] bg-[#FAF8F4] border border-[#9EB0B2]" aria-hidden="true" />
@@ -2501,7 +1779,7 @@ export default function App() {
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isKraftEcoActive
                     ? 'bg-[#EFE3D2] dark:bg-[#B9824A]/25 border-[#B9824A] text-[#754D22] dark:text-[#D9A46C] font-semibold'
-                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#B9824A] dark:hover:border-[#D9A46C]'
+                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#B9824A]'
                 }`}
               >
                 <span className="w-2.5 h-2.5 rounded-[1px] bg-[#C99B6B] border border-[#9E7142]" aria-hidden="true" />
@@ -2514,8 +1792,8 @@ export default function App() {
                 onClick={() => setPendingPreset('sleeve_promo')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isSleeveActive
-                    ? 'bg-[#DCEAEA] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#0E5B66] dark:text-[#E2F0F2] font-semibold'
-                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
+                    ? 'bg-[#DCEAEA] dark:bg-[#0B2545] border-[#0B2545] dark:border-[#3DDC97] text-[#0B2545] dark:text-[#3DDC97] font-semibold'
+                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0B2545]'
                 }`}
               >
                 <span className="w-2.5 h-2.5 rounded-[1px] bg-[#CFCAC0] border border-[#9E998F]" aria-hidden="true" />
@@ -2528,69 +1806,35 @@ export default function App() {
               type="button"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              aria-pressed={theme === 'dark'}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-              title={theme === 'light' ? 'Switch to dark ink theme' : 'Return to paper workbench theme'}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              {theme === 'light' ? (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-[#5D6E76]" />
-                  <span className="hidden lg:inline">Dark</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-[#D9A46C]" />
-                  <span className="hidden lg:inline">Paper</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => goToStep('export')}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              <span>Review / Export</span>
+              {theme === 'light' ? <Moon className="w-3.5 h-3.5 text-[#5D6E76]" /> : <Sun className="w-3.5 h-3.5 text-[#3DDC97]" />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* UNDO PRESET / FEEDBACK NOTICES */}
+      {/* FEEDBACK NOTICES */}
       {(presetUndoSnapshot || statusToast) && (
         <div className="border-b border-[#B6C4C5] dark:border-[#334045] bg-[#E4DED3] dark:bg-[#151A1D] px-4 md:px-5 py-2 space-y-2">
           {presetUndoSnapshot && (
-            <div className="flex items-center justify-between gap-3 bg-[#DCEAEA] dark:bg-[#1A393F] border border-[#0E5B66]/45 dark:border-[#4EA3AD]/50 rounded-sm px-3.5 py-2 text-xs text-[#1E3340] dark:text-[#E2DED6]">
-              <span>
-                Applied <strong>{presetUndoSnapshot.label}</strong> preset. Your previous settings can still be restored.
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleUndoPreset}
-                  className="px-2.5 py-1 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-[#FAF8F4] font-medium cursor-pointer transition-colors"
-                >
-                  Undo Preset
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPresetUndoSnapshot(null)}
-                  aria-label="Dismiss preset notice"
-                  className="p-1 text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340] dark:hover:text-[#E2DED6] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-3 bg-[#0B2545] text-white rounded-sm px-3.5 py-2 text-xs">
+              <span>Applied <strong>{presetUndoSnapshot.label}</strong> preset.</span>
+              <button
+                type="button"
+                onClick={handleUndoPreset}
+                className="underline font-semibold cursor-pointer bg-transparent border-0 text-white"
+              >
+                Restore
+              </button>
             </div>
           )}
-
           {statusToast && (
             <div
-              role="status"
-              className={`flex items-center justify-between gap-2 rounded-sm px-3.5 py-2 text-xs border ${
+              className={`flex items-center justify-between gap-3 px-3.5 py-2 rounded-sm text-xs font-medium border ${
                 statusToast.type === 'error'
-                  ? 'bg-[#F4E3DF] dark:bg-[#B94A3B]/15 border-[#B94A3B]/55 text-[#8F372B] dark:text-[#E5A79C]'
-                  : 'bg-[#DCECE6] dark:bg-[#2E6F5B]/15 border-[#2E6F5B]/55 text-[#235747] dark:text-[#E2DED6]'
+                  ? 'bg-[#F4E3DF] text-[#8F372B] border-[#8F372B]/40'
+                  : 'bg-[#DCEAEA] text-[#0B2545] border-[#0B2545]/30 dark:bg-[#1A393F] dark:text-[#3DDC97]'
               }`}
             >
               <span>{statusToast.text}</span>
@@ -2598,7 +1842,7 @@ export default function App() {
                 type="button"
                 onClick={() => setStatusToast(null)}
                 aria-label="Dismiss notification"
-                className="text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340] dark:hover:text-[#E2DED6] cursor-pointer"
+                className="cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2607,635 +1851,375 @@ export default function App() {
         </div>
       )}
 
-      {/* CONNECTED 3-ZONE PACKAGING WORKBENCH */}
-      <main className="flex-1 flex flex-col lg:flex-row min-h-0 p-2.5 lg:p-3 gap-2.5 lg:gap-3 bg-[#E4DED3] dark:bg-[#151A1D]">
-        {/* 1. LEFT VERTICAL NUMBERED WORKFLOW RAIL (Desktop) */}
-        <aside
-          aria-label="Packaging workflow rail"
-          className="hidden lg:flex lg:w-56 xl:w-60 shrink-0 flex-col justify-between bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden"
-        >
-          <div>
-            <div className="px-4 py-2.5 border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-                Workflow Stages
-              </span>
-              <span className="text-[11px] font-mono text-[#4E7083] dark:text-[#89ACBF] tabular-nums">
-                {currentStepIndex + 1}/{WORKFLOW_STEPS.length}
-              </span>
-            </div>
-
-            <div className="divide-y divide-[#B6C4C5]/75 dark:divide-[#334045]/75" role="tablist" aria-orientation="vertical">
-              {WORKFLOW_STEPS.map((step, idx) => {
-                const isCurrent = activeStep === step.id;
-                const isDone = stepDoneMap[step.id];
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCurrent}
-                    onClick={() => goToStep(step.id)}
-                    onKeyDown={(e) => handleStepKeyDown(e, idx)}
-                    className={`w-full px-4 py-3 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                      isCurrent
-                        ? 'bg-[#0E5B66] dark:bg-[#1A393F] text-[#FAF8F4] font-semibold'
-                        : 'bg-[#F8F6F1] dark:bg-[#1E2529] text-[#1E3340] dark:text-[#E2DED6] hover:bg-[#F1EEE7] dark:hover:bg-[#252E33]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                          isCurrent
-                            ? 'text-[#FAF8F4] font-bold'
-                            : 'text-[#4E7083] dark:text-[#89ACBF]'
-                        }`}
-                      >
-                        {step.num}.
-                      </span>
-                      <span className="text-xs truncate">{step.label}</span>
-                    </span>
-                    <span
-                      className={`text-[10px] font-mono shrink-0 inline-flex items-center gap-1 ${
-                        isCurrent
-                          ? 'text-[#FAF8F4]'
-                          : isDone
-                          ? 'text-[#235747] dark:text-[#6EB59E]'
-                          : 'text-[#5D6E76] dark:text-[#9AA4A9]'
-                      }`}
-                    >
-                      {isCurrent ? (
-                        'Active'
-                      ) : isDone ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                          <span>Done</span>
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Connected Readiness Ledger inside Rail (zero pill badges) */}
-          <div className="border-t border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#192024] p-4 space-y-2.5">
-            <div className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              Readiness Ledger
-            </div>
-            <div className="space-y-1.5 text-[11px]" aria-label="Workspace readiness summary">
-              <button
-                type="button"
-                onClick={() => goToStep('structure')}
-                className="w-full flex items-center justify-between py-1 border-b border-dashed border-[#B6C4C5] dark:border-[#334045] text-left cursor-pointer bg-transparent"
-              >
-                <span className="text-[#5D6E76] dark:text-[#9AA4A9]">Geometry</span>
-                <span
-                  className={`font-mono font-medium inline-flex items-center gap-1 ${
-                    isGeometryValid
-                      ? 'text-[#235747] dark:text-[#6EB59E]'
-                      : 'text-[#8F372B] dark:text-[#E5A79C]'
-                  }`}
-                >
-                  {isGeometryValid ? (
-                    <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                  )}
-                  <span>{isGeometryValid ? 'Valid' : `${errorWarnings.length} errors`}</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => goToStep('variants')}
-                className="w-full flex items-center justify-between py-1 border-b border-dashed border-[#B6C4C5] dark:border-[#334045] text-left cursor-pointer bg-transparent"
-              >
-                <span className="text-[#5D6E76] dark:text-[#9AA4A9]">Variants</span>
-                <span
-                  className={`font-mono tabular-nums font-medium inline-flex items-center gap-1 ${
-                    allVariantsAssigned
-                      ? 'text-[#235747] dark:text-[#6EB59E]'
-                      : 'text-[#754D22] dark:text-[#D9A46C]'
-                  }`}
-                >
-                  {allVariantsAssigned ? (
-                    <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                  )}
-                  <span>{assignedVariantsCount}/{requiredCount}</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => goToStep('export')}
-                className="w-full flex items-center justify-between py-1 border-b border-dashed border-[#B6C4C5] dark:border-[#334045] text-left cursor-pointer bg-transparent"
-              >
-                <span className="text-[#5D6E76] dark:text-[#9AA4A9]">Approval draft</span>
-                <span className="font-mono tabular-nums text-[#1E3340] dark:text-[#E2DED6] font-medium">
-                  {recordedApprovalsCount}/3
-                </span>
-              </button>
-
-              <div className="pt-1 text-[10px] font-mono text-[#4E7083] dark:text-[#89ACBF]">
-                {isProductionReady
-                  ? 'Ready for production export'
-                  : missingVariantsCount > 0
-                  ? `${missingVariantsCount} variants missing`
-                  : 'Draft mode active'}
+      {/* MAIN VIEWPORT (STUDIO OR ABOUT) */}
+      {activeTab === 'about' ? (
+        <main className="flex-1 overflow-y-auto p-4 md:p-8 max-w-4xl mx-auto space-y-6">
+          <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-6 md:p-8 space-y-6">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-sm bg-[#0B2545] text-[#3DDC97] flex items-center justify-center font-bold text-lg">
+                PC
+              </div>
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-[#1E3340] dark:text-[#E2DED6]">
+                  About PackCraft Studio
+                </h2>
+                <p className="text-xs font-mono text-[#5D6E76] dark:text-[#9AA4A9]">
+                  Parametric Packaging Engineering Workbench & Dieline Generator · Version {specs.configVersion}
+                </p>
               </div>
             </div>
-          </div>
-        </aside>
 
-        {/* 2. CENTER DOMINANT 2D / 3D PACKAGING CANVAS */}
-        <section className="flex-1 min-w-0 flex flex-col bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden">
-          {/* Canvas Mode Switcher Bar */}
-          <div className="px-4 py-2 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5">
-              <button
-                id="tab-btn-dieline"
-                type="button"
-                aria-pressed={activeViewport === 'die_line'}
-                onClick={() => setActiveViewport('die_line')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border text-xs font-medium cursor-pointer transition-colors ${
-                  activeViewport === 'die_line'
-                    ? 'bg-[#0E5B66] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#FAF8F4] font-semibold'
-                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
-                }`}
-              >
-                <Sliders
-                  className={`w-3.5 h-3.5 ${
-                    activeViewport === 'die_line' ? 'text-[#FAF8F4]' : 'text-[#0E5B66] dark:text-[#4EA3AD]'
-                  }`}
-                />
-                <span>2D Blueprint</span>
-                {activeViewport === 'die_line' && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
-              </button>
-
-              <button
-                id="tab-btn-3d"
-                type="button"
-                aria-pressed={activeViewport === '3d_prev'}
-                onClick={() => setActiveViewport('3d_prev')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border text-xs font-medium cursor-pointer transition-colors ${
-                  activeViewport === '3d_prev'
-                    ? 'bg-[#0E5B66] dark:bg-[#1A393F] border-[#0E5B66] dark:border-[#4EA3AD] text-[#FAF8F4] font-semibold'
-                    : 'bg-[#F1EEE7] dark:bg-[#222B30] border-[#B6C4C5] dark:border-[#334045] text-[#1E3340] dark:text-[#E2DED6] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD]'
-                }`}
-              >
-                <Layers
-                  className={`w-3.5 h-3.5 ${
-                    activeViewport === '3d_prev' ? 'text-[#FAF8F4]' : 'text-[#0E5B66] dark:text-[#4EA3AD]'
-                  }`}
-                />
-                <span>3D Preview</span>
-                {activeViewport === '3d_prev' && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
-              </button>
-            </div>
-
-            <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-[#4E7083] dark:text-[#89ACBF] tabular-nums">
-              <span>{specs.packLayout}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {formatNum(specs.cartonLength)}×{formatNum(specs.cartonWidth)}×{formatNum(specs.cartonHeight)} cm
-              </span>
-            </div>
-          </div>
-
-          {/* Dominant Packaging Canvas Stage */}
-          <div className="flex-1 min-h-[450px] lg:min-h-[540px] flex flex-col">
-            {activeViewport === 'die_line' ? (
-              <PackagingDielineSVG specs={specs} theme={theme} />
-            ) : (
-              <CansAssortmentPreview
-                specs={specs}
-                theme={theme}
-                onSelectVariants={(variantId) => {
-                  setFocusedVariantId(variantId || null);
-                  goToStep('variants');
-                  if (variantId) {
-                    setTimeout(() => document.getElementById(`var-name-${variantId}`)?.focus(), 60);
-                  }
-                }}
-                onSelectArtwork={(variantId) => {
-                  if (variantId) setSelectedArtworkTargetId(variantId);
-                  goToStep('artwork');
-                }}
-              />
-            )}
-          </div>
-
-          {/* Connected Manufacturing Preflight Rules Strip (no separate dashboard card) */}
-          <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border-t border-[#B6C4C5] dark:border-[#334045] px-4 py-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-                {warnings.length === 0 ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#2E6F5B] dark:text-[#6EB59E]" />
-                ) : (
-                  <AlertTriangle
-                    className={`w-3.5 h-3.5 ${
-                      errorWarnings.length > 0 ? 'text-[#B94A3B] dark:text-[#E5A79C]' : 'text-[#B9824A] dark:text-[#D9A46C]'
-                    }`}
-                  />
-                )}
-                <span>Manufacturing Tolerance Checks ({warnings.length})</span>
-              </div>
-              <span
-                className={`text-[11px] font-mono ${
-                  warnings.length === 0
-                    ? 'text-[#235747] dark:text-[#6EB59E]'
-                    : errorWarnings.length > 0
-                    ? 'text-[#8F372B] dark:text-[#E5A79C]'
-                    : 'text-[#754D22] dark:text-[#D9A46C]'
-                }`}
-              >
-                {warnings.length === 0
-                  ? 'All rules passed'
-                  : errorWarnings.length > 0
-                  ? `${errorWarnings.length} critical`
-                  : `${warnings.length} advisory`}
-              </span>
-            </div>
-
-            {warnings.length === 0 ? (
-              <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9]">
-                Canister clearance, glue flap, caliper tolerances, and artwork boundaries satisfy folding rules.
+            <div className="space-y-4 text-xs text-[#465760] dark:text-[#9AA4A9] leading-relaxed">
+              <p>
+                PackCraft Studio is a production-grade, client-side parametric engineering tool built for packaging designers, brand founders, and structural technicians. It calculates precise unfolded 2D dielines, renders real-time 3D folding simulations with Three.js, models batch material and printing costs, and exports production-ready PDF specifications, DXF CAD vectors, SVG dielines, and BOM CSVs.
               </p>
-            ) : (
-              <div className="border border-[#B6C4C5] dark:border-[#334045] rounded-sm divide-y divide-[#B6C4C5] dark:divide-[#334045] max-h-36 overflow-y-auto bg-[#F1EEE7] dark:bg-[#252E33]">
-                {warnings.map((w) => (
-                  <div key={w.id} className="px-3 py-2 text-xs flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[#1E3340] dark:text-[#E2DED6]">{w.title}</div>
-                      <p className="text-[#5D6E76] dark:text-[#9AA4A9] mt-0.5 leading-snug">{w.message}</p>
-                    </div>
-                    <span
-                      className={`text-[10px] font-mono shrink-0 inline-flex items-center gap-1 ${
-                        w.severity === 'error'
-                          ? 'text-[#8F372B] dark:text-[#E5A79C]'
-                          : 'text-[#754D22] dark:text-[#D9A46C]'
-                      }`}
-                    >
-                      <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                      <span>{w.severity === 'error' ? 'Critical' : 'Advisory'}</span>
-                    </span>
+              <p>
+                Created with a strong emphasis on mathematical rigor, clean typographic hierarchy, and zero external telemetry or cloud latency. All project data resides securely within local browser storage.
+              </p>
+            </div>
+
+            <div className="border-t border-[#B6C4C5] dark:border-[#334045] pt-6 space-y-4">
+              <h3 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+                Author & Professional Contacts
+              </h3>
+              <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9]">
+                Configured inquiry email and profile links from Settings:
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-[#F1EEE7] dark:bg-[#151A1D] p-3 rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
+                  <div className="text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">Inquiry Email</div>
+                  <div className="text-xs font-mono font-medium text-[#1E3340] dark:text-[#E2DED6]">
+                    {contactEmail.trim() ? contactEmail : 'Not configured in Settings'}
                   </div>
-                ))}
+                </div>
+
+                <div className="bg-[#F1EEE7] dark:bg-[#151A1D] p-3 rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
+                  <div className="text-[11px] text-[#5D6E76] dark:text-[#9AA4A9] mb-1">Profile Link</div>
+                  <div className="text-xs font-mono font-medium text-[#1E3340] dark:text-[#E2DED6] truncate">
+                    {socialLink.trim() ? socialLink : 'Not configured in Settings'}
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-        </section>
 
-        {/* 3. RIGHT CONTEXTUAL PROPERTIES INSPECTOR */}
-        <aside
-          aria-label="Contextual properties inspector"
-          className="w-full lg:w-[370px] xl:w-[410px] shrink-0 bg-[#F1EEE7] dark:bg-[#1A2125] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden flex flex-col justify-between"
-        >
-          {/* Desktop Inspector */}
-          <div className="hidden lg:flex flex-col flex-1 min-h-0">
-            <div className="px-4 py-2.5 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-                {currentStepMeta.editorialTitle}
-              </h2>
-              <span className="text-[11px] font-mono text-[#4E7083] dark:text-[#89ACBF]">
-                Inspector
-              </span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4">
-              {renderStepContent(activeStep)}
-            </div>
-
-            {/* Inspector Footer Stepper */}
-            <div className="border-t border-[#B6C4C5] dark:border-[#334045] px-4 py-3 flex items-center justify-between gap-2 bg-[#EAE4D9] dark:bg-[#192024]">
-              <button
-                type="button"
-                disabled={currentStepIndex === 0}
-                onClick={() => goToStep(WORKFLOW_STEPS[Math.max(0, currentStepIndex - 1)].id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Previous</span>
-              </button>
-
-              <span className="text-[11px] font-mono text-[#465760] dark:text-[#9AA4A9] tabular-nums">
-                {currentStepIndex + 1} / {WORKFLOW_STEPS.length}
-              </span>
-
-              {currentStepIndex < WORKFLOW_STEPS.length - 1 ? (
+              <div className="pt-2 flex gap-3">
                 <button
                   type="button"
-                  onClick={() => goToStep(WORKFLOW_STEPS[currentStepIndex + 1].id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] cursor-pointer transition-colors"
+                  onClick={() => setActiveTab('studio')}
+                  className="px-4 py-2 rounded-sm bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863] transition-colors cursor-pointer"
                 >
-                  <span>Next: {WORKFLOW_STEPS[currentStepIndex + 1].shortLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Return to Studio Workbench
                 </button>
-              ) : (
-                <span className="text-xs font-medium text-[#235747] dark:text-[#6EB59E] inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Final Stage</span>
-                </span>
-              )}
+              </div>
             </div>
           </div>
+        </main>
+      ) : (
+        <main className="flex-1 flex flex-col lg:flex-row min-h-0 p-2.5 lg:p-3 gap-2.5 lg:gap-3 bg-[#E4DED3] dark:bg-[#151A1D]">
+          {/* 1. LEFT VERTICAL NUMBERED WORKFLOW RAIL */}
+          <aside
+            aria-label="Packaging workflow rail"
+            className="hidden lg:flex lg:w-56 xl:w-60 shrink-0 flex-col justify-between bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden"
+          >
+            <div>
+              <div className="px-4 py-2.5 border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+                  Workflow Stages
+                </span>
+                <span className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] tabular-nums">
+                  {currentStepIndex + 1}/{WORKFLOW_STEPS.length}
+                </span>
+              </div>
 
-          {/* Mobile Accordion Inspector */}
-          <div className="flex lg:hidden flex-col divide-y divide-[#B6C4C5] dark:divide-[#334045]">
-            {WORKFLOW_STEPS.map((step) => {
-              const isOpen = mobileOpenStep === step.id;
-              return (
-                <div key={step.id} className="bg-[#F8F6F1] dark:bg-[#1E2529]">
+              <div className="divide-y divide-[#B6C4C5]/75 dark:divide-[#334045]/75" role="tablist" aria-orientation="vertical">
+                {WORKFLOW_STEPS.map((step, idx) => {
+                  const isCurrent = activeStep === step.id;
+                  const isDone = stepDoneMap[step.id];
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      onClick={() => goToStep(step.id)}
+                      onKeyDown={(e) => handleStepKeyDown(e, idx)}
+                      className={`w-full px-4 py-3 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#0B2545] text-white font-semibold'
+                          : 'bg-[#F8F6F1] dark:bg-[#1E2529] text-[#1E3340] dark:text-[#E2DED6] hover:bg-[#F1EEE7]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                            isCurrent ? 'text-white font-bold' : 'text-[#5D6E76] dark:text-[#9AA4A9]'
+                          }`}
+                        >
+                          {step.num}.
+                        </span>
+                        <span className="text-xs truncate">{step.label}</span>
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono shrink-0 inline-flex items-center gap-1 ${
+                          isCurrent
+                            ? 'text-white'
+                            : isDone
+                            ? 'text-[#235747] dark:text-[#3DDC97]'
+                            : 'text-[#5D6E76] dark:text-[#9AA4A9]'
+                        }`}
+                      >
+                        {isCurrent ? (
+                          'Active'
+                        ) : isDone ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                            <span>Done</span>
+                          </>
+                        ) : (
+                          'Pending'
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-3 border-t border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#151A1D]">
+              <div className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9] truncate">
+                ID: {specs.projectId}
+              </div>
+            </div>
+          </aside>
+
+          {/* 2. CENTER TECHNICAL VIEWPORT (2D / 3D Canvas) */}
+          <section
+            aria-label="Interactive packaging viewport"
+            className="flex-1 flex flex-col bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden min-h-[460px]"
+          >
+            {/* Viewport Toolbar */}
+            <div className="px-4 py-2.5 bg-[#F1EEE7] dark:bg-[#151A1D] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+                  {activeViewport === '3d_prev' ? '3D Assembly Simulation' : '2D Unfolded Dieline Blueprint'}
+                </span>
+                <span className="text-xs text-[#B6C4C5] dark:text-[#334045]" aria-hidden="true">·</span>
+                <span className="text-xs font-mono text-[#5D6E76] dark:text-[#9AA4A9]">
+                  {specs.packLayout} ({assignedVariantsCount}/{requiredCount} assigned)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center bg-[#F8F6F1] dark:bg-[#1E2529] p-0.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045]">
                   <button
                     type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => {
-                      setMobileOpenStep(step.id);
-                      setActiveStep(step.id);
-                    }}
-                    className="w-full flex items-center justify-between px-4 py-3 text-left text-sm font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer bg-transparent border-0"
+                    onClick={() => setActiveViewport('3d_prev')}
+                    className={`px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                      activeViewport === '3d_prev'
+                        ? 'bg-[#0B2545] text-white shadow-xs font-semibold'
+                        : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
+                    }`}
                   >
-                    <span className="flex items-center gap-2.5">
-                      <span className="font-mono text-xs text-[#4E7083] dark:text-[#89ACBF] font-semibold">
-                        {step.num}.
-                      </span>
-                      <span>{step.label}</span>
-                    </span>
-                    {isOpen ? (
-                      <ChevronUp className="w-4 h-4 text-[#0E5B66] dark:text-[#4EA3AD]" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-[#5D6E76] dark:text-[#9AA4A9]" />
-                    )}
+                    3D View
                   </button>
-                  {isOpen && (
-                    <div className="px-4 pb-4 pt-2 border-t border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#1A2125]">
-                      {renderStepContent(step.id)}
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveViewport('2d_dieline')}
+                    className={`px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                      activeViewport === '2d_dieline'
+                        ? 'bg-[#0B2545] text-white shadow-xs font-semibold'
+                        : 'text-[#5D6E76] dark:text-[#9AA4A9] hover:text-[#1E3340]'
+                    }`}
+                  >
+                    2D Blueprint
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        </aside>
-      </main>
-
-      {/* 4. COMPACT BOM & PRODUCTION EXPORT TRAY */}
-      <section
-        aria-label="Bill of materials and quick export tray"
-        className="bg-[#EAE4D9] dark:bg-[#192024] border-t-2 border-[#9EB0B2] dark:border-[#3E4E54]"
-      >
-        {/* Integrated Measurement Strip (zero metric cards) */}
-        <div className="grid grid-cols-2 lg:grid-cols-6 divide-y lg:divide-y-0 lg:divide-x divide-[#B6C4C5] dark:divide-[#334045]">
-          <div className="px-4 py-2.5">
-            <div className="text-[11px] text-[#465760] dark:text-[#9AA4A9]">Board Blank Area</div>
-            <div className="text-sm font-mono tabular-nums font-semibold text-[#1E3340] dark:text-[#E2DED6] mt-0.5">
-              {formatNum(cost.areaSqM, 4)} m²
+              </div>
             </div>
-          </div>
 
-          <div className="px-4 py-2.5">
-            <div className="text-[11px] text-[#465760] dark:text-[#9AA4A9]">Quoted Unit Cost</div>
-            <div className="text-sm font-mono tabular-nums font-semibold text-[#0E5B66] dark:text-[#4EA3AD] mt-0.5">
-              ~{formatCurrency(cost.quotedPricePerUnitUsd, cost.currency, 2)}
+            {/* Viewport Canvas Body */}
+            <div className="flex-1 relative flex items-center justify-center p-3 overflow-hidden bg-[#EAE4D9]/40 dark:bg-[#12171A]">
+              {activeViewport === '3d_prev' ? (
+                <CansAssortmentPreview specs={specs} />
+              ) : (
+                <div className="w-full h-full overflow-auto flex items-center justify-center p-2">
+                  <PackagingDielineSVG specs={specs} />
+                </div>
+              )}
             </div>
-          </div>
 
-          <div className="px-4 py-2.5">
-            <div className="text-[11px] text-[#465760] dark:text-[#9AA4A9]">
-              Batch Total ({specs.costSettings.orderQuantity.toLocaleString()})
+            {/* Quick Warning Footer Banner inside Viewport */}
+            {warnings.length > 0 && (
+              <div className="px-4 py-2 bg-[#F1EEE7] dark:bg-[#151A1D] border-t border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#754D22] dark:text-[#D9A46C] shrink-0" />
+                  <span className="truncate text-[#465760] dark:text-[#9AA4A9]">
+                    {warnings.length} manufacturing warning(s) detected. Check structure parameters.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToStep('structure')}
+                  className="text-[#0B2545] dark:text-[#3DDC97] hover:underline font-medium shrink-0 cursor-pointer bg-transparent border-0"
+                >
+                  Inspect →
+                </button>
+              </div>
+            )}
+          </section>
+
+          {/* 3. RIGHT CONTEXTUAL PROPERTIES INSPECTOR */}
+          <aside
+            aria-label="Contextual properties inspector"
+            className="w-full lg:w-[370px] xl:w-[410px] shrink-0 bg-[#F1EEE7] dark:bg-[#1A2125] border border-[#B6C4C5] dark:border-[#334045] rounded-sm overflow-hidden flex flex-col justify-between"
+          >
+            <div className="hidden lg:flex flex-col flex-1 min-h-0">
+              <div className="px-4 py-2.5 bg-[#F8F6F1] dark:bg-[#1E2529] border-b border-[#B6C4C5] dark:border-[#334045] flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+                  {currentStepMeta.editorialTitle}
+                </h2>
+                <span className="text-[11px] font-mono text-[#5D6E76] dark:text-[#9AA4A9]">
+                  Inspector
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4">
+                {renderStepContent(activeStep)}
+              </div>
+
+              {/* Inspector Footer Stepper */}
+              <div className="border-t border-[#B6C4C5] dark:border-[#334045] px-4 py-3 flex items-center justify-between gap-2 bg-[#EAE4D9] dark:bg-[#192024]">
+                <button
+                  type="button"
+                  disabled={currentStepIndex === 0}
+                  onClick={() => goToStep(WORKFLOW_STEPS[Math.max(0, currentStepIndex - 1)].id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0B2545] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+
+                <span className="text-[11px] font-mono text-[#465760] dark:text-[#9AA4A9] tabular-nums">
+                  {currentStepIndex + 1} / {WORKFLOW_STEPS.length}
+                </span>
+
+                {currentStepIndex < WORKFLOW_STEPS.length - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => goToStep(WORKFLOW_STEPS[currentStepIndex + 1].id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-xs font-semibold text-white cursor-pointer transition-colors"
+                  >
+                    <span>Next: {WORKFLOW_STEPS[currentStepIndex + 1].shortLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <span className="text-xs font-medium text-[#235747] dark:text-[#3DDC97] inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Final Stage</span>
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="text-sm font-mono tabular-nums font-semibold text-[#1E3340] dark:text-[#E2DED6] mt-0.5">
-              ~{formatCurrency(cost.totalOrderQuotedUsd, cost.currency, 0)}
-            </div>
-          </div>
+          </aside>
+        </main>
+      )}
 
-          <div className="px-4 py-2.5">
-            <div className="text-[11px] text-[#465760] dark:text-[#9AA4A9]">Filled Pack Weight</div>
-            <div className="text-sm font-mono tabular-nums font-semibold text-[#1E3340] dark:text-[#E2DED6] mt-0.5">
-              ~{formatNum(cost.filledPackWeightKg, 2)} kg
-            </div>
-          </div>
+      {/* FOOTER BUSINESS & SETTINGS PANEL */}
+      <FooterBusinessPanel
+        bmcUsername={bmcUsername}
+        onChangeBmcUsername={(val) => {
+          setBmcUsername(val);
+          localStorage.setItem('packcraft_bmc_user', val);
+        }}
+        contactEmail={contactEmail}
+        onChangeContactEmail={(val) => {
+          setContactEmail(val);
+          localStorage.setItem('packcraft_contact_email', val);
+        }}
+        socialLink={socialLink}
+        onChangeSocialLink={(val) => {
+          setSocialLink(val);
+          localStorage.setItem('packcraft_social_link', val);
+        }}
+        auditLog={specs.auditLog}
+        onExportPDF={handleExportPDF}
+        canExportPDF={isGeometryValid && allApprovalsRecorded}
+        exportLockReason={!isGeometryValid ? 'Blocking geometry error' : recordedApprovalsCount < 3 ? `${recordedApprovalsCount}/3 local approvals recorded (missing reviewer name)` : 'Variants missing'}
+        onOpenAbout={() => setActiveTab('about')}
+      />
 
-          {/* Quick Production Export Tray Actions */}
-          <div className="col-span-2 px-4 py-2.5 flex flex-wrap items-center justify-between lg:justify-end gap-1.5 bg-[#E4DED3] dark:bg-[#151A1D]">
-            <button
-              type="button"
-              onClick={() => {
-                if (!allApprovalsRecorded) {
-                  goToStep('export');
-                  showToast('Record all 3 local sign-offs in Export to unlock PDF.', 'error');
-                  return;
-                }
-                handleExportPDF();
-              }}
-              className={`px-3 py-1.5 rounded-sm text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                allApprovalsRecorded
-                  ? 'bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-[#FAF8F4]'
-                  : 'bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] text-[#465760] dark:text-[#9AA4A9] hover:border-[#0E5B66]'
-              }`}
-              title={
-                allApprovalsRecorded
-                  ? isProductionReady
-                    ? 'Download Production 2-page PDF'
-                    : 'Download Draft 2-page PDF'
-                  : 'Requires 3/3 local approvals recorded in step 07'
-              }
-            >
-              {allApprovalsRecorded ? <FileDown className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span>{allApprovalsRecorded && !isProductionReady ? 'Draft PDF' : 'PDF Spec'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportSVG}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>SVG</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportDXF}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <FileCode className="w-3.5 h-3.5 text-[#4E7083] dark:text-[#89ACBF]" />
-              <span>DXF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Table className="w-3.5 h-3.5 text-[#2E6F5B] dark:text-[#6EB59E]" />
-              <span>CSV</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isZipExporting}
-              onClick={handleZipBundle}
-              className="px-2.5 py-1.5 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F8F6F1] dark:bg-[#252E33] hover:border-[#0E5B66] dark:hover:border-[#4EA3AD] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Archive className="w-3.5 h-3.5 text-[#0E5B66] dark:text-[#4EA3AD]" />
-              <span>{isZipExporting ? 'ZIP…' : 'ZIP'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Collapsible Production Notes, Business & Settings (Developer Mode hidden by default) */}
-        <FooterBusinessPanel
-          bmcUsername={bmcUsername}
-          onChangeBmcUsername={(val) => {
-            setBmcUsername(val);
-            localStorage.setItem('packcraft_bmc_user', val);
-          }}
-          contactEmail={contactEmail}
-          onChangeContactEmail={(val) => {
-            setContactEmail(val);
-            localStorage.setItem('packcraft_contact_email', val);
-          }}
-          socialLink={socialLink}
-          onChangeSocialLink={(val) => {
-            setSocialLink(val);
-            localStorage.setItem('packcraft_social_link', val);
-          }}
-          auditLog={specs.auditLog}
-        />
-      </section>
-
-      {/* COMPACT MOBILE STICKY ACTION BAR */}
+      {/* MOBILE STICKY ACTION BAR */}
       <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-[#EAE4D9] dark:bg-[#192024] border-t border-[#9EB0B2] dark:border-[#3E4E54] px-4 py-2 flex items-center justify-between gap-3">
         <div className="text-xs font-mono text-[#465760] dark:text-[#9AA4A9] truncate tabular-nums">
-          {assignedVariantsCount}/{requiredCount} variants · {recordedApprovalsCount}/3 local
+          {assignedVariantsCount}/{requiredCount} variants · {recordedApprovalsCount}/3 sign-offs
         </div>
         <button
           type="button"
           onClick={() => goToStep('export')}
-          className="px-3.5 py-1.5 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] shrink-0 cursor-pointer"
+          className="px-3.5 py-1.5 rounded-sm bg-[#0B2545] hover:bg-[#133863] border border-[#0B2545] text-xs font-semibold text-white shrink-0 cursor-pointer"
         >
           Review / Export
         </button>
       </div>
 
-      {/* PRESET CONFIRMATION MODAL */}
+      {/* SAVE AS MODAL */}
+      {showSaveAsModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-5 w-full max-w-md space-y-4 shadow-xl">
+            <h3 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+              Save Project As…
+            </h3>
+            <input
+              type="text"
+              value={saveAsName}
+              onChange={(e) => setSaveAsName(e.target.value)}
+              placeholder="Enter project title..."
+              className="w-full bg-[#F1EEE7] dark:bg-[#151A1D] border border-[#B6C4C5] dark:border-[#334045] text-xs text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-3 py-2"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSaveAsModal(false)}
+                className="px-3 py-1.5 rounded-sm border border-[#B6C4C5] text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveProjectAs}
+                className="px-3 py-1.5 rounded-sm bg-[#0B2545] text-white text-xs font-semibold cursor-pointer"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRESET CONFIRM MODAL */}
       {pendingPreset && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="preset-modal-title"
-          className="fixed inset-0 z-50 bg-[#1E3340]/45 dark:bg-[#101417]/80 flex items-center justify-center p-4"
-        >
-          <div className="bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] rounded-sm max-w-md w-full p-5 space-y-4 shadow-lg">
-            <h3 id="preset-modal-title" className="text-base font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              Apply {getPresetConfig(pendingPreset).label} Preset?
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#F8F6F1] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] rounded-sm p-5 w-full max-w-md space-y-4 shadow-xl">
+            <h3 className="text-sm font-semibold text-[#1E3340] dark:text-[#E2DED6]">
+              Apply Configuration Preset?
             </h3>
             <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-              This preset will replace the current packaging, material, variant, and note settings. Continue?
+              This will update the structure, board grade, coating, and variant defaults for <strong>{getPresetConfig(pendingPreset).label}</strong>.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPendingPreset(null)}
-                className="px-3.5 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#151A1D] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer"
+                className="px-3 py-1.5 rounded-sm border border-[#B6C4C5] text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmPreset}
-                className="px-3.5 py-2 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] cursor-pointer"
+                className="px-3 py-1.5 rounded-sm bg-[#0B2545] text-white text-xs font-semibold cursor-pointer"
               >
-                Continue
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SAVE AS MODAL */}
-      {showSaveAsModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="save-as-title"
-          className="fixed inset-0 z-50 bg-[#1E3340]/45 dark:bg-[#101417]/80 flex items-center justify-center p-4"
-        >
-          <form
-            onSubmit={handleSaveAsConfirm}
-            className="bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B6C4C5] dark:border-[#334045] rounded-sm max-w-md w-full p-5 space-y-4 shadow-lg"
-          >
-            <h3 id="save-as-title" className="text-base font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              Save Project As
-            </h3>
-            <div>
-              <label htmlFor="input-save-as-name" className="block text-xs text-[#5D6E76] dark:text-[#9AA4A9] mb-1">
-                New Project Name
-              </label>
-              <input
-                id="input-save-as-name"
-                type="text"
-                autoFocus
-                required
-                value={saveAsName}
-                onChange={(e) => setSaveAsName(e.target.value)}
-                className="w-full bg-[#F1EEE7] dark:bg-[#1E2529] border border-[#B6C4C5] dark:border-[#334045] text-sm text-[#1E3340] dark:text-[#E2DED6] rounded-sm px-3 py-2 focus:border-[#0E5B66]"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSaveAsModal(false)}
-                className="px-3.5 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#151A1D] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-sm bg-[#0E5B66] hover:bg-[#176D78] border border-[#09434B] text-xs font-semibold text-[#FAF8F4] cursor-pointer"
-              >
-                Save Copy
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* RESET CONFIRMATION MODAL */}
-      {showResetModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reset-modal-title"
-          className="fixed inset-0 z-50 bg-[#1E3340]/45 dark:bg-[#101417]/80 flex items-center justify-center p-4"
-        >
-          <div className="bg-[#F8F6F1] dark:bg-[#252E33] border border-[#B94A3B]/60 rounded-sm max-w-md w-full p-5 space-y-4 shadow-lg">
-            <h3 id="reset-modal-title" className="text-base font-semibold text-[#1E3340] dark:text-[#E2DED6]">
-              Reset Project to Factory Baseline?
-            </h3>
-            <p className="text-xs text-[#5D6E76] dark:text-[#9AA4A9] leading-relaxed">
-              This will restore all dimensions, materials, variants, and approval draft fields to the standard 0.5L factory specification.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowResetModal(false)}
-                className="px-3.5 py-2 rounded-sm border border-[#B6C4C5] dark:border-[#334045] bg-[#F1EEE7] dark:bg-[#151A1D] text-xs font-medium text-[#1E3340] dark:text-[#E2DED6] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleResetConfirm}
-                className="px-3.5 py-2 rounded-sm bg-[#B94A3B] hover:bg-[#9E3D30] text-xs font-semibold text-[#FAF8F4] cursor-pointer"
-              >
-                Reset Specifications
+                Apply Preset
               </button>
             </div>
           </div>
@@ -3244,3 +2228,5 @@ export default function App() {
     </div>
   );
 }
+
+export default App;

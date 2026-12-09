@@ -275,14 +275,13 @@ export function syncLegacyFields(specs: PackagingSpecs): PackagingSpecs {
 
   return {
     ...specs,
-    projectName: formatProjectTitleForLayout(specs.projectName, specs.packLayout),
     flavor1: v[0]?.name ?? '',
     flavor2: v[1]?.name ?? '',
     flavor3: v[2]?.name ?? '',
     flavor4: v[3]?.name ?? '',
-    approvedOleh: bom?.status === 'Approved',
-    approvedSerhiy: fin?.status === 'Approved',
-    approvedMaryna: mkt?.status === 'Approved',
+    approvedOleh: bom?.status === 'Approved' && Boolean(bom?.personName?.trim()),
+    approvedSerhiy: fin?.status === 'Approved' && Boolean(fin?.personName?.trim()),
+    approvedMaryna: mkt?.status === 'Approved' && Boolean(mkt?.personName?.trim()),
   };
 }
 
